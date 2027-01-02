@@ -23,6 +23,7 @@ Module                               Responsibility                             
 ``mission_creation_roots``           repository root, write root, current branch     ``_resolve_create_roots``
 ``mission_creation_duplicates``      live-duplicate detection                        ``_refuse_live_duplicate``
 ``mission_creation_protected_mint``  protected-target mission-branch mint            ``_ProtectionProbe``, ``_mint_protected_branch_for_topology``
+``mission_creation_own_worktree``    a default Mission's own branch and worktree     ``open_own_worktree``
 ``mission_creation_scaffold``        mission dir scaffold, tasks README, governance  ``_scaffold_mission_dir``
 ``mission_creation_meta``            ``meta.json`` assembly and write                ``_build_create_meta``, ``_write_create_meta``
 ``mission_creation_events``          creation events, coordination status seed       ``_emit_create_events``
@@ -148,6 +149,7 @@ from specify_cli.lanes.branch_naming import (
     strip_numeric_prefix as strip_numeric_prefix,
 )
 from specify_cli.mission_metadata import (
+    record_mission_base_sha as record_mission_base_sha,
     load_meta_or_empty as load_meta_or_empty,
     validate_purpose_summary as validate_purpose_summary,
 )
@@ -184,6 +186,7 @@ from specify_cli.core.mission_creation_roots import (
 )
 from specify_cli.core.mission_creation_duplicates import (
     _SCAFFOLD_TASK_FILES as _SCAFFOLD_TASK_FILES,
+    _existing_mission_dir as _existing_mission_dir,
     _has_committed_documents as _has_committed_documents,
     _list_mission_scaffolds as _list_mission_scaffolds,
     _prior_mission_is_abandoned as _prior_mission_is_abandoned,
@@ -206,7 +209,11 @@ from specify_cli.core.mission_creation_protected_mint import (
     _recorded_mission_branches as _recorded_mission_branches,
     create_handles_protected_target as create_handles_protected_target,
     _resolve_planning_branch as _resolve_planning_branch,
-    _record_create_return_branch as _record_create_return_branch,
+)
+from specify_cli.core.mission_creation_own_worktree import (
+    OwnWorktree as OwnWorktree,
+    _cut_branch as _cut_branch,
+    open_own_worktree as open_own_worktree,
 )
 from specify_cli.core.mission_creation_scaffold import (
     TASKS_README_TEMPLATE as TASKS_README_TEMPLATE,
@@ -241,6 +248,8 @@ from specify_cli.core.mission_creation_commit import (
     _build_create_result as _build_create_result,
 )
 from specify_cli.core.mission_creation_rollback import (
+    _remove_created_worktree as _remove_created_worktree,
+    _tear_down_reused_worktree as _tear_down_reused_worktree,
     _COORDINATION_BRANCH_GLOB as _COORDINATION_BRANCH_GLOB,
     _list_coordination_branches as _list_coordination_branches,
     _rev_parse_or_none as _rev_parse_or_none,
@@ -258,6 +267,7 @@ from specify_cli.core.mission_creation_rollback import (
     _delete_created_branch as _delete_created_branch,
     _rollback_coordination_surface as _rollback_coordination_surface,
     _restore_git_state_after_failed_create as _restore_git_state_after_failed_create,
+    undo_own_worktree_create as undo_own_worktree_create,
 )
 
 # The leaves that log pin ``logging.getLogger("specify_cli.core.mission_creation")``,
@@ -391,12 +401,14 @@ def _create_mission_core_failure_atomic(
     rollback_root = owned_create_root.checkout if owned_create_root is not None else repo_root
     if rollback_root is None:
         rollback_root = locate_project_root()
+    # #7909: a default create never moves the user's checkout, so a failure has nothing to put back there.
+    moves_checkout = topology_source is not TopologySource.DEFAULT or owned_create_root is not None
     original_branch: str | None = None
     original_commit: str | None = None
     original_index_tree: str | None = None
     pre_existing_coordination_branches: frozenset[str] = frozenset()
     if rollback_root is not None and is_git_repo(rollback_root):
-        original_branch = get_current_branch(rollback_root)
+        original_branch = get_current_branch(rollback_root) if moves_checkout else None
         original_commit_result = subprocess.run(
             ["git", "-C", str(rollback_root), "rev-parse", "HEAD"],
             capture_output=True,
@@ -420,6 +432,7 @@ def _create_mission_core_failure_atomic(
     # the coordination surface back to this failure-atomic wrapper -- each
     # recorded as soon as its name is known, before anything later can fail.
     rollback_journal = _rollback_journal if _rollback_journal is not None else CreateRollbackJournal()
+    rollback_journal.in_own_worktree = not moves_checkout
     try:
         return _create_mission_core_impl(
             repo_root,
@@ -448,14 +461,17 @@ def _create_mission_core_failure_atomic(
         # replace the original failure (that is why we re-raise unconditionally).
         if rollback_root is not None:
             rollback_journal.release_scaffold_holding_others_files()
-            _restore_git_state_after_failed_create(
-                rollback_root,
-                original_branch=original_branch,
-                original_commit=original_commit,
-                original_index_tree=original_index_tree,
-                pre_existing_coordination_branches=pre_existing_coordination_branches,
-                coord_rollback=rollback_journal.coord,
-            )
+            if rollback_journal.in_own_worktree:
+                undo_own_worktree_create(rollback_journal, _create_exc)
+            else:
+                _restore_git_state_after_failed_create(
+                    rollback_root,
+                    original_branch=original_branch,
+                    original_commit=original_commit,
+                    original_index_tree=original_index_tree,
+                    pre_existing_coordination_branches=pre_existing_coordination_branches,
+                    coord_rollback=rollback_journal.coord,
+                )
             # #4035: git state alone is not the whole side effect. An orphaned
             # scaffold turns the retry into a second mission, or blocks it.
             # Without a ledger no later command can take the Mission up, whichever branches survive.
@@ -578,9 +594,10 @@ def _create_mission_core_impl(
     topology_source:
         How *topology* was chosen (S7 #7282, ADR 2026-11-06-3), persisted as
         ``topology_source``. :attr:`TopologySource.DEFAULT` (no ``--topology``)
-        requires ``SINGLE_BRANCH``: the create mints the Mission topic branch on
-        every target, records ``topology_settled: false`` and
-        ``create_return_branch``. ``None`` (programmatic callers) writes no
+        requires ``SINGLE_BRANCH``: the create mints the Mission branch on every
+        target, checks it out in the Mission's own worktree (#7909) and records
+        ``topology_settled: false``; in an owned checkout it switches that checkout
+        instead. ``None`` (programmatic callers) writes no
         provenance key, which reads as a settled legacy Mission.
     _rollback_journal:
         Private (T032/FR-002a). The empty
@@ -680,6 +697,28 @@ def _create_mission_core_impl(
     # ``_build_create_meta`` (#3474), so the two can never drift.
     mid8 = resolve_mid8("", mission_id=mission_id)
     mission_slug_formatted = mission_dir_name(mission_slug, mid8=mid8)
+    # #7909: a default Mission's files are written in a worktree of its own, never in the user's checkout.
+    own_worktree = None
+    if topology_source is TopologySource.DEFAULT and roots.owned is None:
+        _refuse_protected_recreate(
+            write_root,
+            _existing_mission_dir(write_root, mission_slug_formatted),
+            topology=topology,
+            commit_to_target=commit_to_target,
+            planning_branch=planning_branch,
+            protection=protection,
+        )
+        own_worktree = open_own_worktree(
+            resolved_root,
+            write_root,
+            mission_slug_formatted,
+            mission_id=mission_id,
+            mid8=mid8,
+            target_branch=planning_branch,
+            journal=_rollback_journal,
+        )
+        write_root = own_worktree.path
+        create_time_target = resolve_create_time_write_target(own_worktree.branch)
     scaffold = _scaffold_mission_dir(
         write_root=write_root,
         resolved_root=resolved_root,
@@ -718,18 +757,21 @@ def _create_mission_core_impl(
     # Step 6.7: the protected-target mint runs here, after the
     # coordination-branch mint inside ``_build_create_meta`` and before the
     # ``meta.json`` write, which records the ``mission_branch`` it may set.
-    minted_mission_branch = _mint_protected_branch_for_topology(
-        write_root,
-        mission_slug_formatted,
-        topology=topology,
-        mission_id=mission_id,
-        planning_branch=planning_branch,
-        meta=meta_build.meta,
-        protection=protection,
-        repository_root=resolved_root,
-    )
-    if topology_source is TopologySource.DEFAULT:
-        _record_create_return_branch(meta_build.meta, minted_branch=minted_mission_branch, return_branch=current_branch)
+    if own_worktree is not None:
+        minted_mission_branch: str | None = own_worktree.branch
+        meta_build.meta["mission_branch"] = own_worktree.branch
+        record_mission_base_sha(meta_build.meta, own_worktree.base_sha)
+    else:
+        minted_mission_branch = _mint_protected_branch_for_topology(
+            write_root,
+            mission_slug_formatted,
+            topology=topology,
+            mission_id=mission_id,
+            planning_branch=planning_branch,
+            meta=meta_build.meta,
+            protection=protection,
+            repository_root=resolved_root,
+        )
     _write_create_meta(scaffold.feature_dir, meta_build.meta, mission, write_root=write_root)
     meta_build = replace(meta_build, minted_mission_branch=minted_mission_branch)
     if meta_build.minted_mission_branch is not None:
@@ -796,4 +838,5 @@ def _create_mission_core_impl(
         owned_create_root=roots.owned,
     )
     result.target_replacement = target_replacement
+    result.mission_checkout = write_root
     return result

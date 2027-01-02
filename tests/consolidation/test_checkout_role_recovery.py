@@ -95,7 +95,7 @@ def _persist_state(lag: _Lag, refs: dict[str, str]) -> None:
 
 
 def _no_lanes() -> Any:
-    return SimpleNamespace(target_branch="main", mission_branch=_MISSION_BRANCH, lanes=[])
+    return SimpleNamespace(mission_slug="m", target_branch="main", mission_branch=_MISSION_BRANCH, lanes=[])
 
 
 def _refusal(path: Path, code: str = MERGE_UNSAFE_WORKTREE_DIRTY) -> DestructiveOpRefused:
@@ -461,7 +461,7 @@ def test_the_resume_leg_passes_a_clean_mission_worktree(tmp_path: Path) -> None:
 
 
 def _manifest() -> Any:
-    return SimpleNamespace(target_branch="main", mission_branch=_MISSION_BRANCH)
+    return SimpleNamespace(mission_slug="m", target_branch="main", mission_branch=_MISSION_BRANCH)
 
 
 def _retention() -> Any:

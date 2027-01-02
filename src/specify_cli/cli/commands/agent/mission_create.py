@@ -44,6 +44,7 @@ from specify_cli.git.destructive_guard import DestructiveOpRefused, guarded_bran
 from specify_cli.git.ref_advance import RefRestoreError, restore_branch_ref
 
 from specify_cli.cli.commands.agent.mission_branch_context import (
+    MissionCheckout,
     _inject_branch_contract,
 )
 from specify_cli.cli.commands.agent.mission_parsing import _emit_json
@@ -805,13 +806,22 @@ def _first_step_command(result: MissionCreationResult) -> str:
 
 
 def _minted_mission_branch(result: MissionCreationResult) -> str | None:
-    """The protected-target mission branch the create left checked out, if one was minted."""
+    """The mission branch the create minted and checked out (here or in the Mission's own worktree), if any."""
     minted = result.meta.get("mission_branch")
     return minted if isinstance(minted, str) and minted else None
 
 
+def _own_checkout_of(result: MissionCreationResult) -> MissionCheckout | None:
+    """The Mission's own worktree when the create made one (#7909), else ``None``: its files are in the checkout it ran in."""
+    held = result.mission_checkout
+    branch = _minted_mission_branch(result)
+    if held is None or branch is None or result.owned_checkout is not None or result.canonical_repo_root is None:
+        return None
+    return None if held.resolve() == result.canonical_repo_root.resolve() else MissionCheckout(path=held, branch=branch)
+
+
 def _print_branch_line(result: MissionCreationResult, mission_branch: str | None) -> None:
-    """Human ``Branch:`` line -- the minted mission branch when create switched onto one."""
+    """Human ``Branch:`` line -- the minted mission branch when create made one."""
     if mission_branch:
         console.print(f"[bold cyan]Branch:[/bold cyan] {mission_branch} (mission branch; merges into {result.target_branch})")
     else:
@@ -824,7 +834,10 @@ def _print_meta_outcome(result: MissionCreationResult, mission_branch: str | Non
     meta_committed = (result.feature_dir / "meta.json") not in result.uncommitted_files
     if mission_branch:
         suffix = "; meta committed there" if meta_committed else ""
-        console.print(f"   Switched checkout to {mission_branch} (was {result.current_branch}){suffix}")
+        if _own_checkout_of(result) is not None:
+            console.print(f"   Your checkout stays on {result.current_branch}; {mission_branch} is checked out in the Mission's own worktree{suffix}")
+        else:
+            console.print(f"   Switched checkout to {mission_branch} (was {result.current_branch}){suffix}")
     if meta_committed:
         said = [] if mission_branch else [f"Meta committed to {result.target_branch}"]
         said += ["spec.md scaffold left untracked"] if result.spec_file is not None else []
@@ -852,6 +865,7 @@ def _emit_create_result_phase(
 ) -> None:
     """Emit the create result in JSON or human form (output stays in the CLI layer)."""
     mission_branch = _minted_mission_branch(result)
+    own_checkout = _own_checkout_of(result)
     if not json_output:
         if implied_switch is not None:
             from rich.markup import escape
@@ -869,12 +883,14 @@ def _emit_create_result_phase(
             _inject_branch_contract(
                 _build_create_payload(result, implied_switch=implied_switch),
                 target_branch=result.target_branch,
-                # A minted mission branch is the real checkout after create
-                # (``result.current_branch`` is the pre-mint branch), so the
-                # contract describes it, not the protected merge target.
-                current_branch=mission_branch or result.current_branch,
+                # A mission branch minted in this checkout is the real checkout after
+                # create (``result.current_branch`` is the pre-mint branch), so the
+                # contract describes it, not the protected merge target. A Mission with a
+                # worktree of its own left this checkout where it was (#7909).
+                current_branch=result.current_branch if own_checkout is not None else (mission_branch or result.current_branch),
                 expected_checkout_branch=mission_branch,
                 workflow_start_branch=workflow_start_branch,
+                mission_checkout=own_checkout,
             )
         )
     else:
@@ -1009,10 +1025,12 @@ def create_mission(
         ),
     ] = False,
 ) -> Any:  # a MissionCreationResult: typer resolves the annotation, and that type is imported for checking only
-    """Create new mission directory structure in the project root checkout.
+    """Create a Mission: its branch, its folder in kitty-specs/ and its first commit.
 
-    This command is designed for AI agents to call programmatically.
-    Creates mission directory in kitty-specs/ and commits to the current branch.
+    This command is designed for AI agents to call programmatically. Without --topology
+    the Mission gets a worktree of its own under .worktrees/ and your checkout is left
+    as it is; the output names the folder. With --topology the files are written in
+    your checkout.
 
     Examples:
         spec-kitty agent mission create dashboard --mission-type software-dev --json

@@ -523,7 +523,7 @@ def prepare_incorporation(repo_root: Path, mission_slug: str, wp_id: str, siblin
         raise IncorporateRefused(IncorporateCode.PROBE_FAILED, f"{wp_id} is not assigned to any lane in lanes.json.")
     if is_repo_root_lane(own):
         raise IncorporateRefused(
-            IncorporateCode.PLANNING_LANE, f"{wp_id} runs in the repository root checkout (a planning lane); it has no lane checkout to incorporate into."
+            IncorporateCode.PLANNING_LANE, f"{wp_id} runs in a shared checkout (the planning lane); it has no lane checkout to incorporate into."
         )
     sibling = _resolve_sibling_stamp(repo_root, mission_slug, manifest, own_lane_id=own.lane_id, sibling_lane_id=sibling_lane_id, status=status, wp_id=wp_id)
     _guard_attributes_before_side_effects(repo_root, _own_lane_ref(repo_root, mission_slug, manifest, own), manifest.mission_branch, sibling)

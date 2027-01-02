@@ -1038,6 +1038,17 @@ def _read_contract_routes_through_coordination(
     return routes_through_coordination(topology)
 
 
+def _read_contract_at(feature_dir: Path) -> EventLogReadContract:
+    """The contract for reading at *feature_dir* itself, labelled by where that directory is.
+
+    A default Mission's directory lies in its own worktree before it has any coordination
+    topology (#7909), so "no coordination" does not mean "in the repository root checkout".
+    """
+    if _is_under_worktree(feature_dir):
+        return EventLogReadContract.coordination_worktree(feature_dir)
+    return EventLogReadContract.primary_checkout(feature_dir)
+
+
 def _read_contract_from_transaction_target(
     identity: _TransactionIdentity,
     mission_slug: str,
@@ -1062,19 +1073,12 @@ def _read_contract_from_transaction_target(
     if identity.owned is not None and not routes_through_coordination(identity.owned.topology):
         return EventLogReadContract.primary_checkout(identity.feature_dir, owned=identity.owned)
     if not _transaction_topology_available(identity, mission_slug):
-        # #1900 / FR-001: the worktree-context read is the blessed seam shape
-        # predicate (_is_under_worktree → is_under_worktrees_segment), not a raw
-        # ``.worktrees`` membership test (C-SEAM-1). Byte-identical to the prior
-        # ``_is_coordination_feature_dir`` membership it replaces — a feature dir
-        # already inside a worktree carries the coordination read contract.
-        if _is_under_worktree(identity.feature_dir):
-            return EventLogReadContract.coordination_worktree(identity.feature_dir)
-        return EventLogReadContract.primary_checkout(identity.feature_dir)
+        return _read_contract_at(identity.feature_dir)
     # FR-009 / SC-001: the coord-vs-primary SHAPE is read from the STORED topology
     # (the WP03 seam), retiring the prior ``coordination_branch is None`` SURFACE
     # re-inference. The transient on-disk arms below stay probe-discriminated.
     if not _read_contract_routes_through_coordination(identity):
-        return EventLogReadContract.primary_checkout(identity.feature_dir)
+        return _read_contract_at(identity.feature_dir)
 
     from specify_cli.coordination.workspace import CoordinationWorkspace  # noqa: PLC0415
 

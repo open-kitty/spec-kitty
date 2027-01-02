@@ -338,10 +338,10 @@ def test_a_tag_sharing_the_branch_name_does_not_hide_the_mission_branch(tmp_path
 @pytest.mark.integration
 @pytest.mark.git_repo
 def test_an_uncoordinated_default_mission_gets_the_switch_remedy_not_the_coordination_doctor(tmp_path: Path) -> None:
-    """A default Mission settled ``single_branch`` has no coordination branch: switch the root checkout back."""
+    """A default Mission settled ``single_branch`` has no coordination branch: switch the root checkout create moved back to it."""
     repo = tmp_path / "repo"
     _init(repo)
-    meta = _default_meta(_SLUG, _MISSION_BRANCH) | {"topology": "single_branch"}
+    meta = _default_meta(_SLUG, _MISSION_BRANCH) | {"topology": "single_branch", "create_return_branch": _TARGET}
     del meta["coordination_branch"]
     _branch_with_meta(repo, tmp_path, _MISSION_BRANCH, meta)
 

@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests._support.git_env import remove_inherited_git_config_env
 from tests._support.mission_definition import PINNED_DEFINITIONS
 
@@ -108,9 +109,9 @@ class _Project:
         assert result.returncode == 0, f"spec-kitty {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}"
         return result.stdout + result.stderr
 
-    def commit_all(self, message: str) -> None:
-        self.git("add", "-A")
-        self.git("commit", "-qm", message)
+    def commit_all(self, message: str, cwd: Path | None = None) -> None:
+        self.git("add", "-A", cwd=cwd)
+        self.git("commit", "-qm", message, cwd=cwd)
 
     def tree_listing(self) -> list[str]:
         """Every path under the project, ``.git`` excluded: what a refusal must leave unchanged."""
@@ -157,7 +158,7 @@ def test_an_explicitly_supplied_software_dev_runs_from_init_to_consolidate(tmp_p
     project.git("checkout", "-q", "-b", _TOPIC)
     created = _json(project.ok("agent", "mission", "create", "demo", "--mission-type", "software-dev", "--json"))
     slug = str(created["mission_slug"])
-    folder = project.root / "kitty-specs" / slug
+    folder = mission_dir_of(project.root, slug)
     assert (folder / "mission-type" / "software-dev.mission-type.yaml").is_file(), "create records the supplied definition"
 
     step = _json(project.ok("next", "--agent", "claude", "--mission", slug, "--result", "success", "--json"))
@@ -169,13 +170,13 @@ def test_an_explicitly_supplied_software_dev_runs_from_init_to_consolidate(tmp_p
     assert _SENTINEL not in prompt
 
     (folder / "spec.md").write_text(_SPEC, encoding="utf-8")
-    project.commit_all("spec")
+    project.commit_all("spec", checkout_of(project.root, slug))
     project.ok("agent", "mission", "setup-plan", "--mission", slug, "--json")
     (folder / "plan.md").write_text("# Implementation Plan\n\n## Technical Context\n\n", encoding="utf-8")
     (folder / "tasks.md").write_text(_TASKS, encoding="utf-8")
     (folder / "tasks").mkdir(exist_ok=True)
     (folder / "tasks" / "WP01-wp01.md").write_text(_WP01, encoding="utf-8")
-    project.commit_all("plan and tasks")
+    project.commit_all("plan and tasks", checkout_of(project.root, slug))
     project.ok("agent", "mission", "finalize-tasks", "--mission", slug, "--json")
     analysis = tmp_path / "analysis.md"
     analysis.write_text("# Analysis Report\n\nNo issues found. Every requirement maps to a work package.\n", encoding="utf-8")
@@ -183,7 +184,7 @@ def test_an_explicitly_supplied_software_dev_runs_from_init_to_consolidate(tmp_p
 
     implemented = project.ok("agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude")
     lane = re.search(r"\(Lane [^:]+: ([^)]+)\)", implemented)
-    workspace = project.root / lane.group(1).strip() if lane else project.root
+    workspace = project.root / lane.group(1).strip() if lane else checkout_of(project.root, slug)
     (workspace / "src" / "wp01").mkdir(parents=True)
     (workspace / "src" / "wp01" / "__init__.py").write_text('GREETING = "hello from WP01"\n', encoding="utf-8")
     project.git("add", "--", "src/wp01", cwd=workspace)
@@ -226,7 +227,7 @@ def test_without_a_supplied_definition_init_says_how_and_create_refuses_writing_
     project.ok("mission-type", "add", str(_supplied_copy(tmp_path)))
     project.commit_all("supply software-dev")
     created = _json(project.ok("agent", "mission", "create", "demo", "--mission-type", "software-dev", "--json"))
-    assert (project.root / "kitty-specs" / str(created["mission_slug"]) / "mission-type").is_dir()
+    assert (mission_dir_of(project.root, str(created["mission_slug"])) / "mission-type").is_dir()
 
 
 def test_init_refuses_an_invalid_supply_before_writing_anything(tmp_path: Path) -> None:

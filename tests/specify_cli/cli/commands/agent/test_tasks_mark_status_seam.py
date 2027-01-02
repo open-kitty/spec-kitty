@@ -260,7 +260,7 @@ def test_patched_protection_policy_intercepts_ms_commit(tmp_path: Path) -> None:
     st.tasks_md = tasks_md
     st.updated_tasks = ["T001"]
     ports = MagicMock()
-    ports.coord.commit_artifact.return_value = SimpleNamespace(status="committed")
+    ports.coord.commit_artifact.return_value = SimpleNamespace(status="committed", placement_ref="main")
     with (
         patch(f"{_TASKS}.ProtectionPolicy") as policy_cls,
         patch(f"{_TASKS}.console") as console_mock,

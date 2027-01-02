@@ -83,7 +83,7 @@ Spec Kitty enforces a specific sequence that prevents common AI coding failures:
 
 **What Claude Does:**
 1. Asks discovery questions (What auth? What database? What validation?)
-2. Creates `kitty-specs/001-todo-api/spec.md` with:
+2. Creates `kitty-specs/001-todo-api/spec.md` in the Mission's own worktree, with:
    - User stories
    - Functional requirements
    - Acceptance criteria
@@ -280,15 +280,9 @@ claude
 # You answer, spec gets created
 ```
 
-**Step 3: Navigate to Worktree (CRITICAL!)**
-```
-# Claude Code shows you the path:
-✓ Feature created at: .worktrees/001-markdown-preview/
+**Step 3: Stay where you are**
 
-# You MUST do this:
-cd .worktrees/001-markdown-preview
-# All future commands run from here!
-```
+The Mission's files are in a worktree of its own, `.worktrees/<slug>-<id>-coord`, on the Mission's branch. Keep running the commands from the project root, the repository root checkout. It stays on your branch, and `next` and `consolidate` refuse to run inside a worktree.
 
 **Step 4: Create Plan (5 minutes)**
 ```
@@ -387,7 +381,7 @@ A read-only Mission Status Read API ([#5528](https://github.com/open-kitty/spec-
 
 **Terminal 1: Claude Code**
 ```bash
-cd .worktrees/001-auth-system
+cd my-project
 claude
 # Inside: /spec-kitty.implement (WP01-WP04)
 # Claude implements, moves each to "for_review"
@@ -395,7 +389,7 @@ claude
 
 **Terminal 2: Cursor**
 ```bash
-cd .worktrees/001-auth-system  # Same worktree!
+cd my-project  # The same checkout
 cursor
 # Inside: /spec-kitty.review (WP01-WP04)
 # Cursor reviews each, moves to "approved" or back to "planned"
@@ -415,7 +409,7 @@ cursor
 
 ```bash
 # Next day, forgot what you were doing?
-cd .worktrees/001-auth-system
+cd my-project
 claude
 /spec-kitty.implement
 
@@ -435,15 +429,16 @@ spec-kitty agent action review WP01
 
 ```bash
 # Terminal 1: Feature A
-cd .worktrees/001-auth-system
+cd my-project
 claude
 /spec-kitty.implement
 
 # Terminal 2: Feature B (different feature!)
-cd .worktrees/002-payment-flow
+cd my-project
 cursor
 /spec-kitty.implement
 
+# Name the Mission in each command, for example `--mission <slug>`.
 # `spec-kitty agent tasks status --mission <slug>` shows each Mission progressing
 ```
 
@@ -453,10 +448,10 @@ cursor
 
 ### "Slash commands not found"
 
-**Cause**: Not in the project root or worktree
+**Cause**: Not in the project root
 **Fix**:
 ```bash
-cd myproject  # or cd .worktrees/001-feature
+cd myproject
 claude
 # Commands should now appear
 ```
@@ -555,9 +550,9 @@ Encode your team's quality standards once:
    - Claude needs good requirements to succeed
    - Vague answers = implementation guesswork
 
-2. **Always `cd .worktrees/001-feature`**
-   - Slash commands need feature context
-   - Status commands need to know which Mission you're in
+2. **Run the commands from the repository root checkout**
+   - Name the Mission with `--mission <slug>` when you have more than one
+   - `next` and `consolidate` refuse to run inside a worktree
 
 3. **Check status often**
    - Catches: "Wait, why are 3 tasks in 'doing'?"
@@ -594,7 +589,7 @@ Encode your team's quality standards once:
 Spec Kitty uses standard git operations:
 ```bash
 # Commits work in feature branch
-cd .worktrees/001-feature
+cd .worktrees/<folder that `implement` named>
 git commit -m "Implement WP03"
 
 # Merges use standard git merge

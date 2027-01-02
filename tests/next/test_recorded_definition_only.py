@@ -24,6 +24,7 @@ from typing import Any
 
 import pytest
 
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests._support.events_services import new_mission_id
 from tests._support.status_seed import start_ledger
 
@@ -73,7 +74,7 @@ def _specify_prompt(repo: Path, env: dict[str, str], slug: str) -> str:
     # when one exists, so a fresh run needs neither the run cache nor that recorded history: the
     # Mission takes an id whose ledger holds no run.
     shutil.rmtree(repo / ".kittify" / "runtime", ignore_errors=True)
-    meta_path = repo / "kitty-specs" / slug / "meta.json"
+    meta_path = mission_dir_of(repo, slug) / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta_path.write_text(json.dumps(meta | {"mission_id": new_mission_id()}, indent=2), encoding="utf-8")
     start_ledger(meta_path.parent)
@@ -103,8 +104,8 @@ def test_the_running_mission_keeps_its_recorded_definition(tmp_path: Path) -> No
 
     created = _json(_sk(repo, env, "agent", "mission", "create", "recorded", "--mission-type", "checks", "--json"))
     slug = created["mission_slug"]
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "create")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-qm", "create")
 
     # Positive control: the recorded sentinel reaches the agent.
     assert _SENTINEL in _specify_prompt(repo, env, slug)

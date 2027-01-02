@@ -61,11 +61,7 @@ be able to register, login, logout, and recover forgotten passwords.
 Include rate limiting on auth endpoints.
 ```
 
-**Important:** After specify completes, switch to the feature worktree:
-```bash
-cd .worktrees/001-auth-system
-claude  # Restart agent in feature worktree
-```
+The Mission's files are in a worktree of its own, `.worktrees/<slug>-<id>-coord`. Stay in the project directory: the commands find the Mission from there, and your checkout keeps its branch.
 
 ### 3. Technical Planning
 Define how to build it:

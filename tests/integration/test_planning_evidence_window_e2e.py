@@ -40,6 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests._support.mission_definition import supply_mission_types
 
 # Each case drives a dozen real CLI calls on a fresh repository; the default budget is too tight
@@ -164,7 +165,7 @@ def setup_default_mission(tmp_path: Path, *, topology: str | None = None) -> _Mi
         check=True,
     )
     slug = json.loads(created.stdout)["mission_slug"]
-    fd = repo / "kitty-specs" / slug
+    fd = mission_dir_of(repo, slug)
     (fd / "spec.md").write_text("# Spec\n\n## Requirements\n\n- **FR-001**: things work.\n", encoding="utf-8")
     (fd / "plan.md").write_text("# Plan\n\nModules.\n", encoding="utf-8")
     (fd / "tasks").mkdir(exist_ok=True)
@@ -172,9 +173,9 @@ def setup_default_mission(tmp_path: Path, *, topology: str | None = None) -> _Mi
     (fd / "tasks.md").write_text(f"# Tasks\n\n{sections}", encoding="utf-8")
     for wp, subtask, owned, planning in _WPS:
         (fd / "tasks" / f"{wp}-work.md").write_text(_wp_file(wp, subtask, owned.format(slug=slug), planning=planning), encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "planning")
-    planning_branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-qm", "planning")
+    planning_branch = _git(checkout_of(repo, slug), "rev-parse", "--abbrev-ref", "HEAD")
     _sk((repo, env), "agent", "mission", "finalize-tasks", "--mission", slug, "--json", check=True)
     mission = _Mission(repo, env, slug, planning_branch, _checkout_of(repo, planning_branch))
     (tmp_path / "analysis.md").write_text("# Analysis\n\nNo blocking findings.\n", encoding="utf-8")
@@ -306,17 +307,10 @@ def _assert_review_range_holds(mission: _Mission, owned_sha: str) -> None:
 
 
 def test_a_removed_coordination_worktree_fails_closed(tmp_path: Path) -> None:
-    """Residual 8a (pinned, not fixed): with the coordination worktree gone, the claim refuses at Mission lookup.
+    """With the Mission's worktree gone, the claim refuses and names the command that restores it (contract C1).
 
-    ``lanes.json`` and the Mission directory exist only on the Mission branch, so the Mission
-    lookup refuses before the workspace resolver can say ``PLANNING_CHECKOUT_MISSING``:
-    ``agent action implement`` refuses with ``MISSION_DEFINITION_NOT_FOUND``, saying the Mission's
-    directory is not in this checkout.
-    It fails closed: no claim is recorded, no workspace is named and nothing falls back to the
-    repository root checkout. The lookup refusal does not yet name contract C1's remedy
-    (``spec-kitty doctor coordination --mission <slug> --fix``); recorded as a residual in
-    ``docs/migrations/planning-lane-write-branch.md``. When the lookup learns that remedy, update
-    this pin.
+    ``lanes.json`` and the Mission directory exist only on the Mission branch. It fails closed: no
+    claim is recorded, no workspace is named and nothing falls back to the repository root checkout.
     """
     mission = setup_default_mission(tmp_path)
     _git(mission.repo, "worktree", "remove", "--force", str(mission.topic_checkout))
@@ -325,9 +319,8 @@ def test_a_removed_coordination_worktree_fails_closed(tmp_path: Path) -> None:
     implement_output = _flat(implemented)
 
     assert implemented.returncode != 0, f"implement must refuse without the Mission branch checkout. output:\n{implement_output[-3000:]}"
-    # Today's order: the recorded lifecycle is read first, not the workspace resolver.
-    assert "MISSION_DEFINITION_NOT_FOUND" in implement_output, implement_output[-3000:]
-    assert "is not in this checkout" in implement_output, implement_output[-3000:]
+    assert "PLANNING_CHECKOUT_MISSING" in implement_output, implement_output[-3000:]
+    assert f"spec-kitty doctor coordination --mission {mission.slug} --fix" in implement_output, implement_output[-3000:]
     assert f"Workspace: {mission.repo}" not in implement_output and f"Workspace: cd {mission.repo} " not in implement_output, implement_output[-3000:]
     claim_refs = _git(mission.repo, "for-each-ref", "--format=%(refname)", "refs/spec-kitty/")
     assert "WP02" not in claim_refs, f"no claim base may be recorded; refs={claim_refs}"

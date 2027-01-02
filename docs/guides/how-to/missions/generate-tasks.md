@@ -24,10 +24,9 @@ concern(s) it addresses via `plan_concern_refs` in `wps.yaml`.
 
 ## Prerequisites
 
-- `kitty-specs/<feature>/plan.md` exists
+- The Mission's `plan.md` is written and committed
 - All `[NEEDS CLARIFICATION]` items are resolved
-- You are in the repository root checkout
-- Task artifacts are committed to the mission's target branch
+- You are in the repository root checkout. The task files are written in the Mission's own worktree, `.worktrees/<slug>-<id>-coord`, and committed on the Mission's branch
 
 ## The Command
 

@@ -18,9 +18,8 @@ Use this guide to turn a finished spec into a technical plan with `/spec-kitty.p
 
 ## Prerequisites
 
-- `kitty-specs/<feature>/spec.md` exists
-- You are in the repository root checkout
-- Planning artifacts stay on the mission's target branch (current branch by default, or an explicit `--target-branch`)
+- The Mission's `spec.md` is written and committed
+- You are in the repository root checkout. The plan is written in the Mission's own worktree, `.worktrees/<slug>-<id>-coord`, and committed on the Mission's branch
 
 ## The Command
 

@@ -382,6 +382,7 @@ def evaluate_path_conventions(
     strict_metadata: bool,
     candidate_source_roots: Sequence[Path] = (),
     holding_checkout: Path | None = None,
+    mission_worktree: Path | None = None,
     path_conventions_waiver_reason: str | None = None,
 ) -> tuple[list[str], str | None, frozenset[str]]:
     """Evaluate mission path conventions; returns violations, warning, and dedup tokens.
@@ -419,6 +420,10 @@ def evaluate_path_conventions(
     --waive-path-conventions``) or the Mission's ``meta.json`` declares
     ``"path_conventions": "waived"`` with a rationale. The latter applies on every
     accept path (operator ruling Q4).
+
+    ``mission_worktree`` is the worktree of a Mission that has one of its own (#7909). Its
+    paths are looked up there and not in the repository root checkout, where a file that
+    never lands with the Mission would satisfy them.
     """
     if not mission.config.paths:
         return [], _NO_CONVENTIONS_NOTICE, frozenset()
@@ -434,15 +439,16 @@ def evaluate_path_conventions(
     # never ``repo_root`` (#2115 / #1716 residual). Build paths stay repo-root.
     path_result = validate_mission_paths(
         mission,
-        repo_root,
+        mission_worktree or repo_root,
         strict=False,
         path_prefix=_path_prefix_for_mission(mission, feature_dir),
         feature_dir=planning_read_dir,
         path_overrides=_overrides_for(repo_root, mission_type),
         # #4254: acceptance runs BEFORE the approved lane's source is
         # integrated, so a build path introduced by that lane exists only in
-        # its worktree. The caller supplies approved lanes only.
-        candidate_source_roots=candidate_source_roots,
+        # its worktree. The caller supplies approved lanes only. The checkout that
+        # holds the Mission (#7909) has what a one-branch Mission is about to land.
+        candidate_source_roots=(*candidate_source_roots, holding_checkout) if holding_checkout is not None else candidate_source_roots,
         waived_artifact_tokens=waived_tokens,
         holding_checkout=holding_checkout,
         mission_type=mission_type,
@@ -462,6 +468,8 @@ def evaluate_path_conventions(
         missing_artifacts=unwaived_artifacts,
     )
     waiver_notice = _joined_notice(waiver_notice, paths_notice)
+    if mission_worktree is not None:
+        waiver_notice = _joined_notice(waiver_notice, f"These paths belong in the Mission's checkout, {mission_worktree}.")
     if strict_metadata and (not paths_waived or unwaived_artifacts):
         errors = path_result.format_errors(waiver_in_force=paths_waived)
         return [_with_notice(errors or _PATH_CONVENTIONS_NOT_SATISFIED, waiver_notice)], None, dedup_tokens | waived_tokens

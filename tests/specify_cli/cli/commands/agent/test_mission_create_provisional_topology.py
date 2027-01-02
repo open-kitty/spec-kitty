@@ -3,12 +3,11 @@
 ADR ``2026-11-06-3`` Decision 1 and Decision 4: ``agent mission create`` with no
 ``--topology`` mints exactly one Mission topic branch, ``kitty/mission-<slug>-<mid8>``,
 whatever the target's protection. It creates no lane, no lane or coordination worktree
-and no coordination branch, checks the topic branch out in the write checkout, and
-records the provisional representation in ``meta.json``:
+and no coordination branch, checks the topic branch out in a worktree of the Mission's
+own (#7909), and records the provisional representation in ``meta.json``:
 
 - ``topology: single_branch``, ``mission_branch: <topic>``;
-- ``topology_source: default``, ``topology_settled: false``;
-- ``create_return_branch: <the branch the write checkout was on>``.
+- ``topology_source: default``, ``topology_settled: false``.
 
 An explicit ``--topology`` (``topology_source: explicit``) and ``--owned-checkout``
 (``topology_source: owned_checkout``) behave as before. Every test drives the real
@@ -99,8 +98,15 @@ def _meta(payload: dict[str, Any]) -> dict[str, Any]:
 
 def _commit_scaffold(repo_root: Path, payload: dict[str, Any]) -> None:
     """Commit the scaffolded spec, as ``/spec-kitty.specify`` would, so the checkout is clean."""
-    _git(repo_root, "add", str(Path(str(payload["mission_dir"])).relative_to(repo_root)))
-    _git(repo_root, "commit", "-qm", "spec")
+    held = Path(str(payload["mission_dir"]))
+    _git(held, "add", ".")
+    _git(held, "commit", "-qm", "spec")
+
+
+def _stand_on_the_mission_branch(repo_root: Path, payload: dict[str, Any]) -> None:
+    """The repository root checkout is on the Mission branch, as every Mission created up to 4.0.0 left it."""
+    _git(repo_root, "worktree", "remove", str(Path(str(payload["mission_dir"])).parents[1]))
+    _git(repo_root, "switch", "-q", str(payload["mission_branch"]))
 
 
 # ---------------------------------------------------------------------------
@@ -128,10 +134,11 @@ def test_branch_strategy_summary_names_the_branch_create_started_on(
     assert result.exit_code == 0, result.output
     payload = _payload(result.output)
     now_on = _git(repo_root, "branch", "--show-current")
-    assert payload["current_branch"] == now_on != standing_on
+    assert payload["current_branch"] == now_on
+    assert (now_on != standing_on) is bool(extra)  # only an explicit topology or start branch moves the caller's checkout
     for summary in (payload["branch_strategy_summary"], payload["branch_context"]["branch_strategy_summary"]):
         assert f"Current branch at workflow start: {standing_on}. " in summary
-        assert f"The checkout is now on: {now_on}. " in summary
+        assert (f"The checkout is now on: {now_on}. " in summary) is bool(extra)
         assert f"Completed changes must merge into {target}." in summary
 
 
@@ -142,7 +149,7 @@ def test_branch_strategy_summary_says_when_create_started_on_a_detached_head(tmp
     result = _invoke(repo_root, monkeypatch, SLUG, "--branch-strategy", "already-confirmed", "--start-branch", "feat/x")
 
     assert result.exit_code == 0, result.output
-    assert "Current branch at workflow start: (detached HEAD). The checkout is now on: kitty/" in _payload(result.output)["branch_strategy_summary"]
+    assert "Current branch at workflow start: (detached HEAD). The checkout is now on: feat/x. " in _payload(result.output)["branch_strategy_summary"]
 
 
 # ---------------------------------------------------------------------------
@@ -164,9 +171,11 @@ def test_create_without_topology_mints_only_topic_branch(tmp_path: Path, monkeyp
     assert len(new_branches) == 1, new_branches
     (topic,) = new_branches
     assert _TOPIC_PATTERN.match(topic), topic
-    assert _worktrees(repo_root) == worktrees_before
-    assert not (repo_root / ".worktrees").exists()
-    assert _git(repo_root, "rev-parse", "--abbrev-ref", "HEAD") == topic
+    own = repo_root / ".worktrees" / f"{payload['mission_slug']}-coord"
+    assert _worktrees(repo_root) == [*worktrees_before, f"worktree {own}"]
+    assert _git(own, "rev-parse", "--abbrev-ref", "HEAD") == topic
+    assert _git(repo_root, "rev-parse", "--abbrev-ref", "HEAD") == target
+    assert _git(repo_root, "status", "--porcelain", "--", "kitty-specs") == ""
 
     meta = _meta(payload)
     assert meta["topology"] == "single_branch"
@@ -288,24 +297,25 @@ def test_create_lanes_on_protected_target_refuses_with_named_code(tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
-# create_return_branch: the branch the write checkout was on before the switch
+# create_return_branch: only a create that moved the write checkout records one
 # ---------------------------------------------------------------------------
 
 
-def test_create_records_return_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_default_create_records_no_return_branch_and_moves_no_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = _repo(tmp_path)
 
     first = _payload(_invoke(repo_root, monkeypatch, SLUG).output)
     on_target = _meta(first)
-    assert on_target["create_return_branch"] == _PROTECTED_TARGET
+    assert "create_return_branch" not in on_target
     _commit_scaffold(repo_root, first)
 
-    # From a branch that is not the target: the return branch is where the checkout was.
+    # From a branch that is not the target: that branch stays checked out.
     _git(repo_root, "checkout", "-q", "-b", "elsewhere", _PROTECTED_TARGET)
     elsewhere = _meta(_payload(_invoke(repo_root, monkeypatch, "second", "--target-branch", _PROTECTED_TARGET).output))
 
     assert elsewhere["target_branch"] == _PROTECTED_TARGET
-    assert elsewhere["create_return_branch"] == "elsewhere"
+    assert "create_return_branch" not in elsewhere
+    assert _git(repo_root, "branch", "--show-current") == "elsewhere"
     assert elsewhere["mission_branch"] != on_target["mission_branch"]
 
 
@@ -318,8 +328,8 @@ def test_create_target_never_resolves_to_another_missions_topic_branch(tmp_path:
     repo_root = _repo(tmp_path)
     first = _payload(_invoke(repo_root, monkeypatch, "alpha").output)
     first_topic = first["mission_branch"]
-    assert _git(repo_root, "rev-parse", "--abbrev-ref", "HEAD") == first_topic
     _commit_scaffold(repo_root, first)
+    _stand_on_the_mission_branch(repo_root, first)
 
     result = _invoke(repo_root, monkeypatch, "beta")
 
@@ -350,6 +360,7 @@ def test_create_target_replacement_is_announced_in_human_output(tmp_path: Path, 
     repo_root = _repo(tmp_path)
     first = _payload(_invoke(repo_root, monkeypatch, "alpha").output)
     _commit_scaffold(repo_root, first)
+    _stand_on_the_mission_branch(repo_root, first)
 
     result = CliRunner().invoke(app, ["create", "--mission-type", "software-dev", "beta"], terminal_width=400)
 

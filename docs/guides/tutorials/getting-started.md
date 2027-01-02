@@ -62,6 +62,10 @@ Expected output (abridged):
 spec-kitty-cli version 4.0.0
 ```
 
+Release 4.0.0 switches your project directory to the Mission's branch in Step 3; later releases
+keep the Mission in a worktree of its own, as this tutorial describes. On 4.0.0, look for the files
+in your project directory instead.
+
 If this step gives you trouble — a platform not covered above, an
 `externally-managed-environment` error, or a Git credential prompt on Linux —
 the [installation guide](../how-to/installation/install-spec-kitty.md) has the full per-platform
@@ -106,8 +110,9 @@ The notices need no action.
 >Already working in an existing git repository with history? Skip both.
 
 You do not make a working branch. Creating a mission makes a branch for it, named
-`kitty/mission-<slug>-<id>`, and checks it out. The branch you are on at that moment becomes the
-mission's target: the branch its work lands on when you consolidate. Here that is `main`.
+`kitty/mission-<slug>-<id>`, and checks it out in a worktree of its own under `.worktrees/`. Your
+project directory stays on the branch it is on. That branch becomes the mission's target: the
+branch its work lands on when you consolidate. Here that is `main`.
 
 >[!TIP]
 >Use `spec-kitty init . --ai claude` to initialize the current folder instead of
@@ -136,13 +141,15 @@ terminal command creates the scaffold only: nobody has written the specification
 
 Expected results:
 
-- One new mission directory under `kitty-specs/`, named `<slug>-<id>` — for
-  example `task-list-01M20JM4`. The trailing token is the mission's own
-  identifier, so yours will differ.
+- A new worktree, `.worktrees/task-list-01M20JM4-coord` in this example. The mission's
+  files are there, not in your project directory. The token after the name is the
+  mission's own identifier, so yours will differ.
+- One new mission directory in that worktree, under `kitty-specs/`, named `<slug>-<id>`
+  (here `task-list-01M20JM4`).
 - `spec.md` inside it (the mission spec)
-- A new branch, `kitty/mission-task-list-01M20JM4` in this example, checked out
-  in place of `main`. `git branch` also shows `kitty/ledgers`, where Spec Kitty keeps the
-  mission's history; leave it alone.
+- A new branch, `kitty/mission-task-list-01M20JM4` in this example, checked out in that
+  worktree. Your project directory is still on `main`. `git branch` also shows
+  `kitty/ledgers`, where Spec Kitty keeps the mission's history; leave it alone.
 - One commit on that branch with the mission's metadata, a copy of the Mission Type
   definition it runs from (`mission-type/`) and the task scaffold.
   Your agent then writes the substantive specification and commits it with
@@ -156,29 +163,35 @@ Expected results:
 
 ## Step 4: Verify Your Work
 
-Confirm the mission directory exists:
+Confirm the mission's worktree exists:
 
 ```bash
-ls kitty-specs
+ls .worktrees
 ```
 
 Example output (your identifier will differ):
 
 ```
-task-list-01M20JM4
+task-list-01M20JM4-coord
 ```
 
-If the command created a new worktree later in the workflow, it will appear here:
+The mission directory is inside it:
 
 ```bash
-ls .worktrees
+ls .worktrees/*-coord/kitty-specs
+```
+
+Example output:
+
+```
+task-list-01M20JM4
 ```
 
 ## Troubleshooting
 
 - **`spec-kitty: command not found`**: Reopen your shell, run `pipx ensurepath` if you installed with `pipx`, or reinstall via `pipx` or `uv`. Then rerun `spec-kitty --version`.
 - **`pip install` fails with `externally-managed-environment`**: Use `pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0"`, or create and activate a virtual environment before using `python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"`.
-- **`git branch` no longer shows `main` as the current branch**: expected. Creating the mission checked out its branch, `kitty/mission-<slug>-<id>`. Stay on it for the next tutorial.
+- **`kitty-specs/` is missing or does not show the mission in your project directory**: expected. Until the mission lands, its files are in its own worktree, `.worktrees/<slug>-<id>-coord`.
 - **`SPEC_KITTY_REPO_NOT_INITIALIZED` from `specify`**: the project directory is not a git repository. The message says `.kittify/config.yaml` is missing and suggests `spec-kitty init`; ignore that when you have already run `init`. Run `git init -b main`, then `git add -A && git commit -m "Initial commit"`, and retry. `spec-kitty init` does not create the repository for you.
 - **"This checkout has no commits yet"**: the repository exists but has no commit, so Spec Kitty cannot commit its mission scaffold. Run `git add -A && git commit -m "Initial commit"` (or `git commit --allow-empty -m "Initial commit"` if there is nothing to stage) and retry.
 - **No `/spec-kitty.specify` command available**: Re-run `spec-kitty init . --ai <your-agent>` from the project root, then verify the setup with `spec-kitty verify-setup --diagnostics`.

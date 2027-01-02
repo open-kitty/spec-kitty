@@ -116,7 +116,7 @@ def _build_template_prompt(
         raise MissionDefinitionNotFoundError(
             f"Mission {mission_slug!r} ({mission_type}) has no recorded definition declaring step {action!r}; no prompt is resolved from anywhere else."
         )
-    sections = [_mission_context_header(mission_slug, feature_dir, agent)]
+    sections = [_mission_context_header(mission_slug, feature_dir, agent, repo_root)]
     governance = _governance_context(repo_root, action=action, mission_type=mission_type)
     if governance is None and ANALYSIS_REPORT in definition.blocking_outputs(step.id):
         governance = ANALYZE_NOT_ESTABLISHED_LINE
@@ -172,7 +172,7 @@ def _build_wp_prompt(
     if owned is not None:
         lines.append("  # Work for this WP happens in the owned checkout")
     elif workspace.resolution_kind == MISSION_BRANCH_CHECKOUT_KIND:
-        lines.append(f"  # Planning-artifact work for this WP is committed on {workspace.planning_branch_label}, in this checkout")
+        lines.append(f"  # Work for this WP is committed on {workspace.planning_branch_label}, in this checkout")
     elif not workspace.lane_id:
         lines.append("  # Planning-artifact work for this WP happens in the repository root")
     lines.append("")
@@ -418,13 +418,37 @@ def _task_board_dir(repo_root: Path, mission_slug: str, owned: OwnedCheckout | N
     return mission_context_for(repo_root, mission_slug).artifact(MissionArtifactKind.WORK_PACKAGE_TASK).read_dir
 
 
-def _mission_context_header(mission_slug: str, feature_dir: Path, agent: str) -> str:
+def _mission_checkout_lines(feature_dir: Path, repo_root: Path) -> list[str]:
+    """Where the step's work belongs, for a Mission with a worktree of its own (#7909); nothing for any other.
+
+    The step text comes from the recorded definition, which may have been written when every
+    Mission's files were in the repository root checkout. A Mission without work packages has no
+    other place that says where its work goes.
+    """
+    from specify_cli.core.paths import get_main_repo_root, is_main_repo_root
+    from specify_cli.mission_metadata import load_meta_or_empty
+
+    checkout = feature_dir.parent.parent
+    meta = load_meta_or_empty(feature_dir)
+    if meta.get("topology_source") != "default" or is_main_repo_root(checkout, repo_root):
+        return []
+    return [
+        f"Mission checkout: {checkout} (branch {meta.get('mission_branch')})",
+        "  Write and commit everything this step produces there. Where the step below names the repository root",
+        "  checkout or the project root as the place for files, or asks for the mission branch, it means this folder.",
+        f"  Run `spec-kitty` commands from {get_main_repo_root(repo_root)}, and leave that checkout on the branch it is on;",
+        "  only `spec-kitty safe-commit` runs in the Mission checkout.",
+    ]
+
+
+def _mission_context_header(mission_slug: str, feature_dir: Path, agent: str, repo_root: Path) -> str:
     """Build a mission context header for template prompts."""
     lines = [
         "=" * 80,
         f"Mission: {mission_slug}",
         f"Agent: {agent}",
         f"Mission directory: {feature_dir}",
+        *_mission_checkout_lines(feature_dir, repo_root),
         "=" * 80,
     ]
     return "\n".join(lines)

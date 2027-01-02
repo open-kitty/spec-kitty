@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_layout import mission_dir_of
 from tests._support.default_mission_journey import Journey, git, start_default_mission
 from tests._support.events_services import new_mission_id
 
@@ -50,13 +51,13 @@ def closed(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -
     (mission / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     for name in _STORED_LOGS:
         (mission / name).write_bytes(_STORED_ROW)
-    git(journey.repo, "add", "-A")
-    git(journey.repo, "commit", "-qm", "an earlier release's Mission")
+    git(mission, "add", "-A")
+    git(mission, "commit", "-qm", "an earlier release's Mission")
     return journey
 
 
 def _mission(journey: Journey) -> Path:
-    return journey.repo / "kitty-specs" / journey.slug
+    return mission_dir_of(journey.repo, journey.slug)
 
 
 @pytest.mark.parametrize("door", _DOORS)

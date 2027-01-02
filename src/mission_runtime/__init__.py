@@ -91,6 +91,9 @@ from mission_runtime.resolution import (
     mission_context_for,
     placement_seam,
     planning_write_ref,
+    landed_on_its_target,
+    missing_mission_worktree,
+    mission_worktree_restore,
     read_dir_for,
     resolve_action_context,
     assert_consolidated_write_checkout,
@@ -221,12 +224,18 @@ __all__ = [
     "is_single_branch",
     "kind_for_mission_file",
     "kind_is_coordination_residue",
+    # #7909: a retained Mission worktree's own ``meta.json`` never records the landing.
+    "landed_on_its_target",
     "mid8_from_slug",
+    # #7909: a reader that found no Mission files asks whether its worktree is what is missing.
+    "missing_mission_worktree",
     "mission_context_for",
     # The kind -> basenames inversion of the basename->kind classifier; the ONE
     # derivation ``surface_resolver`` and finalize's COORD dirt probe share.
     "mission_file_basenames_for_kind",
     "mission_has_landed",
+    # #7909: the coordination package's own raise of PlanningCheckoutMissing names the same worktree.
+    "mission_worktree_restore",
     # #8149: a landed Mission whose consolidation record was left open (the write entry points warn).
     "open_consolidation_record_after_landing",
     "placement_seam",

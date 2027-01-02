@@ -20,6 +20,7 @@ import pytest
 from tests._support.git_cli import commit_init_leftovers
 from specify_cli.skills.command_installer import RENDERED_COMMANDS
 from tests._support.mission_definition import PINNED_DEFINITIONS
+from tests._support.mission_layout import checkout_of, mission_dir_of
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -67,8 +68,9 @@ def _cli(cwd: Path, *args: str, python: Path | None = None) -> subprocess.Comple
 
 
 def _missions(repo: Path) -> list[str]:
-    specs = repo / "kitty-specs"
-    return sorted(entry.name for entry in specs.iterdir() if entry.is_dir()) if specs.exists() else []
+    """Every Mission folder, in the repository root checkout and in the Missions' own worktrees (#7909)."""
+    checkouts = (repo, *(repo / ".worktrees").glob("*"))
+    return sorted(entry.name for checkout in checkouts for entry in (checkout / "kitty-specs").glob("*") if entry.is_dir())
 
 
 def _declared_coordination_branch(repo: Path, mission: str) -> str | None:
@@ -78,7 +80,7 @@ def _declared_coordination_branch(repo: Path, mission: str) -> str | None:
     ``mission_branch`` (its topic branch) and no ``coordination_branch`` until
     ``finalize-tasks`` settles the topology; either must name a real ref (#4033).
     """
-    meta = json.loads((repo / "kitty-specs" / mission / "meta.json").read_text(encoding="utf-8"))
+    meta = json.loads((mission_dir_of(repo, mission) / "meta.json").read_text(encoding="utf-8"))
     value = meta.get("coordination_branch") or meta.get("mission_branch")
     return str(value) if value else None
 
@@ -155,7 +157,7 @@ def test_plan_runs_on_the_mission_the_tutorial_creates(project: Path) -> None:
     mission = _missions(project)[0]
     # The agent's specify workflow authors and commits the specification after
     # CLI scaffold creation. Exercise that documented boundary with real Git.
-    spec_file = project / "kitty-specs" / mission / "spec.md"
+    spec_file = mission_dir_of(project, mission) / "spec.md"
     spec_file.write_text(
         "# Task List Specification\n\n"
         "## Functional Requirements\n\n"
@@ -179,13 +181,15 @@ def test_plan_runs_on_the_mission_the_tutorial_creates(project: Path) -> None:
         "--json",
     )
     assert committed.returncode == 0, _unwrapped(committed)
-    tracked_spec = _git(project, "show", f"HEAD:{spec_file.relative_to(project).as_posix()}")
+    tracked_spec = _git(checkout_of(project, mission), "show", f"HEAD:kitty-specs/{mission}/spec.md")
     assert tracked_spec.stdout == spec_file.read_text(encoding="utf-8")
     result = _cli(project, "plan", "--mission", mission, "--json")
 
     assert result.returncode == 0, f"`plan` failed on a freshly created mission:\n{result.stdout}\n{result.stderr}"
     assert json.loads(result.stdout)["result"] == "success", result.stdout
-    assert (project / "kitty-specs" / mission / "plan.md").is_file()
+    assert (mission_dir_of(project, mission) / "plan.md").is_file()
+    assert _git(project, "branch", "--show-current").stdout.strip() == "my-first-mission"
+    assert _porcelain(project) == "", "the user's own checkout is left as it was"
 
 
 def test_specify_on_main_discloses_uncommitted_scaffold(project: Path) -> None:
@@ -195,39 +199,45 @@ def test_specify_on_main_discloses_uncommitted_scaffold(project: Path) -> None:
     payload = json.loads(result.stdout)
     missions = _missions(project)
     assert len(missions) == 1
-    mission_dir = project / "kitty-specs" / missions[0]
+    mission_dir = mission_dir_of(project, missions[0])
+    own = checkout_of(project, missions[0])
     artifacts = {Path(item["path"]).name for item in payload["uncommitted_artifacts"]}
     # Since #7282 create mints a Mission topic branch even from protected main and
     # commits meta.json there; only the empty spec.md scaffold stays pending.
     assert artifacts == {"spec.md"}
     assert (mission_dir / "meta.json").is_file()
-    assert _git(project, "ls-files", "--error-unmatch", str(mission_dir / "meta.json")).returncode == 0
+    assert _git(own, "ls-files", "--error-unmatch", str(mission_dir / "meta.json")).returncode == 0
     branch = _declared_coordination_branch(project, missions[0])
     assert branch is not None and _ref_exists(project, branch)
-    assert _porcelain(project), "pending scaffold must remain visible to Git"
+    assert _porcelain(own), "pending scaffold must remain visible to Git"
+    assert _porcelain(project) == "" and _git(project, "branch", "--show-current").stdout.strip() == "main"
 
 
 def test_specify_on_main_human_output_reports_meta_truthfully(project: Path) -> None:
     """#4608: the human path must claim only the commit that really landed.
 
     The plain output once printed "Meta committed to main" while no commit
-    existed. Since #7282 create from protected main switches to a Mission topic
-    branch and commits meta.json there, so the claim names that branch, main
-    itself gets no commit, and the empty spec.md stays untracked.
+    existed. Create commits meta.json on a Mission topic branch in the Mission's own
+    worktree (#7282, #7909), so the output names that branch and worktree, main
+    itself gets no commit and stays checked out, and the empty spec.md stays untracked.
     """
     result = _cli(project, "specify", "task-list", *_TYPE)
     assert result.returncode == 0, _unwrapped(result)
     output = _unwrapped(result)
-    branch = _git(project, "branch", "--show-current").stdout.strip()
+    (mission,) = _missions(project)
+    own = checkout_of(project, mission)
+    branch = _git(own, "branch", "--show-current").stdout.strip()
     assert branch.startswith("kitty/mission-task-list-"), branch
-    assert f"Switched checkout to {branch} (was main); meta committed there" in output
+    assert branch in output and f".worktrees/{own.name}" in output
+    assert "Switched checkout" not in output
     assert "Meta committed to main" not in output
     assert "untracked" in output
     # What actually happened: main untouched, one scaffold commit on the topic branch.
     assert _git(project, "rev-list", "--count", "main").stdout.strip() == "1"
-    assert _git(project, "rev-list", "--count", "HEAD").stdout.strip() == "2"
-    assert _porcelain(project)
-    assert len(_missions(project)) == 1
+    assert _git(own, "rev-list", "--count", "HEAD").stdout.strip() == "2"
+    assert _porcelain(own)
+    assert _git(project, "branch", "--show-current").stdout.strip() == "main"
+    assert _porcelain(project) == ""
 
 
 def test_specify_on_feature_branch_human_output_reports_meta_committed(project: Path) -> None:
@@ -239,12 +249,15 @@ def test_specify_on_feature_branch_human_output_reports_meta_committed(project: 
     output = _unwrapped(result)
     # Since #7282 create mints a Mission topic branch on every target and commits
     # meta.json there; the starting branch is the merge target, left untouched.
-    branch = _git(project, "branch", "--show-current").stdout.strip()
-    assert f"Switched checkout to {branch} (was my-first-mission); meta committed there" in output
+    (mission,) = _missions(project)
+    own = checkout_of(project, mission)
+    assert _git(own, "branch", "--show-current").stdout.strip() in output
+    assert "Switched checkout" not in output
+    assert _git(project, "branch", "--show-current").stdout.strip() == "my-first-mission"
     assert "merges into my-first-mission" in output
     assert "Meta not committed" not in output
-    # The scaffold commit landed on the topic branch: HEAD moved past the init commit.
-    assert _git(project, "rev-list", "--count", "HEAD").stdout.strip() == "2"
+    # The scaffold commit landed on the topic branch: it moved past the init commit.
+    assert _git(own, "rev-list", "--count", "HEAD").stdout.strip() == "2"
     assert _git(project, "rev-list", "--count", "my-first-mission").stdout.strip() == "1"
 
 
@@ -254,16 +267,16 @@ def test_specify_on_feature_branch_human_output_reports_meta_committed(project: 
 
 
 def test_protected_branch_continuation_keeps_exactly_one_mission(project: Path) -> None:
-    """Switch branches and commit the existing scaffold without creating again."""
+    """Switching the user's own checkout to another branch leaves the Mission as it was: one, and usable."""
     result = _cli(project, "specify", "task-list", "--mission-type", "software-dev", "--json")
     assert result.returncode == 0, _unwrapped(result)
     before = _missions(project)
     assert len(before) == 1
     _git(project, "checkout", "-b", "my-first-mission")
-    _git(project, "add", "-A")
-    _git(project, "commit", "-m", "Commit existing mission scaffold")
     assert _missions(project) == before
     assert _porcelain(project) == ""
+    following = _cli(project, "agent", "mission", "check-prerequisites", "--mission", before[0], "--paths-only", "--json")
+    assert following.returncode == 0, _unwrapped(following)
 
 
 def test_protected_branch_notice_names_existing_artifacts(project: Path) -> None:

@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 import typer
-from mission_runtime import MissionArtifactKind, placement_seam
+from mission_runtime import MissionArtifactKind, PlanningCheckoutMissing, missing_mission_worktree, placement_seam
 
 # checkout_ownership and owned_mission are only reachable once ownership is
 # validated (``--owned-checkout`` or flagless adoption); they stay deferred
@@ -218,7 +218,7 @@ def _resolve_slug_or_exit(mission: str | None, repo_root: Path, json_output: boo
         # usage error; always a non-zero exit distinct from typer's exit 2.
         _emit_missing_handle_discovery(_exc, json_output)
         raise typer.Exit(1) from _exc
-    except _StatusReadPathNotFound as _exc:
+    except (_StatusReadPathNotFound, PlanningCheckoutMissing) as _exc:
         # FR-001 / C-IC02: preserve the typed read-path error (code + checked
         # paths + read-path remediation) instead of collapsing to MISSION_NOT_FOUND.
         _emit_read_path_error(_exc, json_output)
@@ -760,6 +760,9 @@ def _resolve_mission_slug(
         raise
     if candidate.exists():
         return candidate.name
+    missing = missing_mission_worktree(get_main_repo_root(repo_root), raw_handle)
+    if missing is not None:
+        raise missing
     return raw_handle
 
 

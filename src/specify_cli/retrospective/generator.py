@@ -1329,6 +1329,13 @@ def generate_retrospective(
     # The same home the writer writes the record to (one resolution, #2119).
     feature_dir = resolve_retrospective_home(repo_root, mission_handle)
     if not feature_dir.is_dir():
+        from specify_cli.coordination.planning_commit import primary_partition_checkout
+
+        held = primary_partition_checkout(repo_root, feature_dir.name)
+        if held is not None and (held / KITTY_SPECS_DIR / feature_dir.name).is_dir():
+            raise FileNotFoundError(
+                f"Mission {feature_dir.name!r} has not landed: its files are in {held}. Its retrospective is written on the target branch, after the landing."
+            )
         raise FileNotFoundError(
             f"Mission {mission_handle!r} not found under {repo_root / KITTY_SPECS_DIR}. Check the mission handle (slug, mission_id, or directory name)."
         )

@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from specify_cli.core.atomic import atomic_write
 from specify_cli.core.errors import StructuredError
+from specify_cli.core.paths import is_main_repo_root
 from kernel.git_topology import GitTopologyError, git_toplevel
 from specify_cli.lanes.branch_naming import worktree_dir_name, worktree_path as _seam_worktree_path
 from mission_runtime import (
@@ -65,13 +66,14 @@ WORKSPACE_HUSK_RECOVERY_COMMAND = "spec-kitty doctor workspaces --fix"
 _OWNED_CHECKOUT_KIND = "owned_checkout"
 
 #: ``ResolvedWorkspace.resolution_kind`` of the repository root checkout: the
-#: planning lane of every Mission except a default one that has not landed, and
-#: every ``single_branch`` repo-root-lane WP. A ``serialized_keys`` value.
+#: planning lane, and every ``single_branch`` WP, of a Mission whose branch no worktree
+#: of its own holds. A ``serialized_keys`` value.
 REPO_ROOT_KIND: Final[str] = "repo_root"
 
-#: ``ResolvedWorkspace.resolution_kind`` of the planning lane of a default Mission
-#: that has not landed (#7860, FR-001): the checkout holding the Mission branch
-#: (the coordination worktree once settled). A shared checkout, never a lane
+#: ``ResolvedWorkspace.resolution_kind`` of the checkout holding the Mission branch of a
+#: default Mission that has not landed: its own worktree, which is the coordination worktree
+#: once it settled with lanes. The planning lane runs there (#7860, FR-001), and so does every
+#: work package of a ``single_branch`` Mission (#7909). A shared checkout, never a lane
 #: worktree, so its status ``execution_mode`` is ``direct_repo``. A
 #: ``serialized_keys`` value.
 MISSION_BRANCH_CHECKOUT_KIND: Final[str] = "mission_branch_checkout"
@@ -95,16 +97,16 @@ def is_shared_checkout_kind(resolution_kind: str | None) -> bool:
 
 
 def mission_branch_label(branch: str | None, *, follows_holder: bool = False) -> str:
-    """How every surface names the planning lane's held write branch (#7860, FR-002, contract C1).
+    """How every surface names a held write branch (#7860, FR-002, contract C1).
 
-    A default Mission's Mission branch (its coordination branch once settled) keeps its
-    wording. A covered explicit Mission's planning branch (*follows_holder*, the one fact
+    A default Mission writes on its Mission branch, whether or not that is also a coordination
+    branch. A covered explicit Mission's planning branch (*follows_holder*, the one fact
     :class:`~specify_cli.coordination.planning_commit.PlanningLaneTarget` carries) is its target
     branch (ADR 2026-11-06-3 Amendment 2026-12-03), never a Mission or coordination branch.
     """
     if follows_holder:
         return f"the planning branch {branch} (the target branch)"
-    return f"the Mission branch {branch} (the coordination branch)"
+    return f"the Mission branch {branch}"
 
 
 class PlanningWorkspaceMissing(StructuredError):
@@ -1004,23 +1006,51 @@ def planning_mission_branch_target(repo_root: Path, mission_slug: str, target_br
 
     Reads the one authority, :func:`specify_cli.coordination.planning_commit.planning_lane_target`,
     looked up at call time so a monkeypatch reaches it. ``None`` when that target is not the
-    Mission branch (an explicit topology, a landed or a legacy Mission) and for a stored
-    ``single_branch`` Mission, whose planning lane is the write checkout's repo-root lane and
-    keeps its own write-branch rule and refusals (``WRITE_CHECKOUT_*``) unchanged. A Mission
-    branch no checkout holds raises :class:`PlanningWorkspaceMissing` (NFR-002); an unreadable
+    Mission branch (an explicit topology, a landed or a legacy Mission). A stored
+    ``single_branch`` Mission answers only when a worktree of its own holds its branch (#7909);
+    created in the repository root checkout, it keeps that checkout as its write checkout, with
+    the ``WRITE_CHECKOUT_*`` refusals. A Mission branch no checkout holds raises :class:`PlanningWorkspaceMissing` (NFR-002); an unreadable
     ``meta.json`` raises :class:`mission_runtime.PlanningWriteRefUnavailable`.
     """
     import mission_runtime
     from specify_cli.coordination import planning_commit
 
-    if mission_runtime.is_single_branch(mission_runtime.resolve_topology(repo_root, mission_slug)):
-        return None
+    one_branch = mission_runtime.is_single_branch(mission_runtime.resolve_topology(repo_root, mission_slug))
     try:
         target = planning_commit.planning_lane_target(repo_root, mission_slug, target_branch)
     except mission_runtime.PlanningCheckoutMissing as exc:
+        if one_branch and not exc.in_own_worktree:
+            return None
         raise PlanningWorkspaceMissing(exc) from exc
+    if one_branch and is_main_repo_root(target.checkout, repo_root):
+        return None
     # A covered explicit Mission's planning branch (#7980) is held the same way (operator ruling 2026-12-04).
     return target if (target.on_mission_branch or target.follows_holder) else None
+
+
+def recorded_target_of_held_mission(repo_root: Path, mission_slug: str) -> str | None:
+    """The recorded target of a default Mission whose branch a worktree of its own holds (#7909), else ``None``.
+
+    Its work is judged against the branch it lands on. The branch the repository root checkout
+    is on says nothing about it, so ``None`` -- use that branch -- is for every other Mission.
+
+    Raises:
+        mission_runtime.PlanningCheckoutMissing: that worktree is gone; the message names the command that restores it.
+    """
+    import mission_runtime
+    from specify_cli.coordination.planning_commit import planning_lane_target
+
+    try:
+        target = planning_lane_target(repo_root, mission_slug, "")
+    except mission_runtime.PlanningWriteRefUnavailable:
+        return None
+    except mission_runtime.PlanningCheckoutMissing as exc:
+        if exc.in_own_worktree:
+            raise
+        return None
+    if not target.on_mission_branch or is_main_repo_root(target.checkout, repo_root):
+        return None
+    return _recorded_target_branch(repo_root, mission_slug)
 
 
 def _planning_workspace(
@@ -1030,9 +1060,9 @@ def _planning_workspace(
     repo_root_path: Path,
     repo_root_branch: Callable[[], str | None],
 ) -> ResolvedWorkspace:
-    """The ONE planning-lane workspace every planning arm returns (#7860, FR-001/FR-006).
+    """The ONE shared-checkout workspace every planning arm returns (#7860, FR-001/FR-006).
 
-    For a non-owned default Mission that has not landed (and is not ``single_branch``), the
+    For a non-owned default Mission that has not landed and has a worktree of its own, the
     checkout holding the Mission branch, under :data:`MISSION_BRANCH_CHECKOUT_KIND`, naming
     that branch. Every other shape gets the arm's own ``repo_root`` result unchanged:
     *repo_root_path* and *repo_root_branch* are each arm's pre-#7860 values, and an owned
@@ -1195,9 +1225,8 @@ def _resolve_repo_root_lane_arm(
     dispatched to :func:`_owned_checkout_workspace` first). For an owned
     mission the write branch is the validated fact's own ``target_branch``
     (already the #5100 write branch -- see ``owned_mission.expected_write_branch``).
-    The planning lane of a default Mission that has not landed (any settled
-    topology but ``single_branch``) resolves instead to the checkout holding
-    its Mission branch, through :func:`_planning_workspace` (#7860).
+    A default Mission that has not landed and has a worktree of its own resolves
+    instead to that worktree, through :func:`_planning_workspace` (#7860, #7909).
     """
     from specify_cli.lanes.compute import is_repo_root_lane
     from specify_cli.lanes.persistence import read_lanes_json

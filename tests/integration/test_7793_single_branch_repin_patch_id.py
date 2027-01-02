@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_layout import move_to_root
 from tests.integration.test_5939_single_branch_autowalk_guards import _commit_specs, _env, _git, _sk
 from tests._support.mission_definition import supply_mission_types
 
@@ -78,7 +79,8 @@ def _setup(tmp_path: Path, shape: str) -> tuple[Path, dict[str, str], str, Path]
     else:
         create += ["--target-branch", "main"]
     slug = json.loads(_sk(repo, env, *create, check=True).stdout)["mission_slug"]
-    fd = repo / "kitty-specs" / slug
+    # These tests rebase the Mission branch in the repository root checkout.
+    fd = move_to_root(repo, slug) if shape == "minted" else repo / "kitty-specs" / slug
     _write_planning(fd)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "planning")

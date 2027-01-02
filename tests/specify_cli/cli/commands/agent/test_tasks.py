@@ -1349,6 +1349,8 @@ class TestLaneGuardErrorMessage:
             if "rev-parse" in cmd_str and "--show-toplevel" in cmd_str:
                 # #1833 toplevel assertion: the workspace is its own toplevel.
                 result_mock.stdout = f"{fake_worktree}\n"
+            elif "for-each-ref" in cmd_str:
+                result_mock.stdout = b""
             elif "status" in cmd_str and "--porcelain" in cmd_str:
                 # No uncommitted changes in main or worktree (``kernel.git`` reads NUL-delimited bytes)
                 result_mock.stdout = b""
@@ -1461,6 +1463,8 @@ class TestLaneGuardErrorMessage:
                 result_mock.stdout = f"{fake_worktree}\n"
             elif "rev-parse" in cmd_str and any(ref in cmd_str for ref in ("MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD")):
                 result_mock.returncode = 1
+            elif "for-each-ref" in cmd_str:
+                result_mock.stdout = b""
             elif "status" in cmd_str and "--porcelain" in cmd_str:
                 result_mock.stdout = b""
                 result_mock.stderr = b""

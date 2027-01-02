@@ -26,6 +26,7 @@ import pytest
 from runtime.next.runtime_bridge import decide_next_via_runtime
 from specify_cli.core import authority
 from specify_cli.core import charter_provider as cp
+from tests._support.mission_layout import checkout_of
 from tests._support.progression import progression_rows
 from tests.core.test_charter_provider import _install, _Service
 
@@ -104,8 +105,8 @@ def framed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str]:
     created = _run(repo, env, "agent", "mission", "create", "settle", "--mission-type", _TYPE, "--json")
     assert created.returncode == 0, created.stdout + created.stderr
     slug = str(_json(created.stdout)["mission_slug"])
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "create")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-q", "--allow-empty", "-m", "create")
     issued = _run(repo, env, "next", "--agent", "claude", "--mission", slug, "--json", "--result", "success")
     assert issued.returncode == 0, issued.stdout + issued.stderr
     assert _json(issued.stdout)["step_id"] == "frame"

@@ -427,37 +427,20 @@ By default, consolidation removes resolved execution worktrees and deletes the m
 spec-kitty consolidate --keep-worktree --keep-branch
 ```
 
-## Abandon a Mission (Manual Cleanup)
+## Abandon a Mission
 
-If you decide to drop a mission without consolidating, remove its execution worktrees and branches manually.
-These steps are safe and reversible until you delete the branch and commit the cleanup.
+To drop a Mission without consolidating it, discard it:
 
-1. List worktrees to find all workspaces for the mission:
 ```bash
-git worktree list
+spec-kitty mission close --mission <mission-slug> --discard
 ```
 
-2. Remove each execution worktree for the mission:
-```bash
-git worktree remove .worktrees/<mission-slug>-lane-a
-git worktree remove .worktrees/<mission-slug>-lane-b
-```
+It asks for confirmation, then removes the Mission's worktree, its lane worktrees and their branches. It names the ignored files it deletes with the Mission's worktree, such as a `.venv/` or a `.env`: copy what you need out first. It refuses while that worktree holds uncommitted files, such as a `spec.md` you have not committed yet, and names them. A Mission branch whose commits are on no other branch keeps its last commit under `refs/spec-kitty/discarded/<branch>`.
 
-If a worktree has uncommitted changes you want to discard, use `--force`:
-```bash
-git worktree remove --force .worktrees/<mission-slug>-lane-a
-```
+If the Mission's files are also on the branch in your own checkout (a Mission that wrote straight to its target), remove them and commit:
 
-3. Delete the mission branches:
 ```bash
-git branch -D <mission-slug>-lane-a
-git branch -D <mission-slug>-lane-b
-```
-
-4. Remove the planning artifacts from the repository root checkout (spec/plan/tasks), then commit:
-```bash
-rm -rf kitty-specs/<mission-slug>
-git add kitty-specs/
+git rm -r kitty-specs/<mission-slug>
 git commit -m "Remove abandoned mission <mission-slug>"
 ```
 

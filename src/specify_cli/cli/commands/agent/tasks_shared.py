@@ -181,17 +181,20 @@ def _ensure_target_branch_checked_out(
     """Resolve branch context without auto-checkout (respects user's current branch).
 
     Returns:
-        (main_repo_root, current_branch)
+        ``(main_repo_root, branch)``: the branch the Mission's work is judged against, which is
+        the recorded target for a Mission with a worktree of its own (#7909), else the branch
+        the repository root checkout is on.
     """
     from specify_cli.cli.commands.agent import tasks as _tasks
     from specify_cli.core.git_ops import get_current_branch, resolve_target_branch
+    from specify_cli.workspace.context import recorded_target_of_held_mission
 
     # Write path: keep main-repo-root resolution so canonical serialization
     # pins to the primary checkout regardless of where the operator stands.
     main_repo_root = _tasks.get_main_repo_root(repo_root)
 
     # Check for detached HEAD using robust branch detection
-    current_branch = get_current_branch(main_repo_root)
+    current_branch = recorded_target_of_held_mission(main_repo_root, mission_slug) or get_current_branch(main_repo_root)
     if current_branch is None:
         raise RuntimeError("Detached HEAD — checkout a branch before continuing")
 

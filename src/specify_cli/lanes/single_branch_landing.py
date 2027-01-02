@@ -17,6 +17,10 @@ if TYPE_CHECKING:
     from specify_cli.lanes.models import ExecutionLane, LanesManifest
 
 
+#: How many ignored paths :func:`ignored_files_notice` names.
+_IGNORED_SHOWN = 20
+
+
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
 
@@ -24,6 +28,44 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 def local_branch_exists(repo: Path, branch: str) -> bool:
     """Whether ``refs/heads/<branch>`` resolves in *repo* (no network)."""
     return _git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode == 0
+
+
+def mission_worktree_holding(repo: Path, mission_branch: str) -> Path | None:
+    """The checkout, other than the repository root checkout *repo*, that has *mission_branch* checked out (#7909).
+
+    ``None`` when the root checkout holds the branch (a Mission created by 4.0.0 or earlier, or one
+    that asked for the root checkout) or nothing does.
+
+    Raises:
+        RefAdvanceError: the worktrees could not be listed.
+    """
+    from specify_cli.git.ref_advance import worktrees_with_branch_checked_out
+
+    root = repo.resolve()
+    return next((held for held in worktrees_with_branch_checked_out(repo, mission_branch) if held.resolve() != root), None)
+
+
+def ignored_files_notice(worktree: Path) -> str | None:
+    """What git ignores in *worktree*, which goes when the worktree is removed, for a command to say first; ``None`` when nothing is.
+
+    The removal guard names uncommitted files and refuses; ignored ones (``.venv/``, caches, but
+    also a ``.env``) do not stop it.
+    """
+    from kernel.git import status_entries
+
+    ignored = [
+        entry.path.as_posix() + ("/" if entry.is_directory else "") for entry in status_entries(worktree, untracked="normal", ignored=True) if entry.is_ignored
+    ]
+    if not ignored:
+        return None
+    shown = ", ".join(ignored[:_IGNORED_SHOWN])
+    more = f" and {len(ignored) - _IGNORED_SHOWN} more" if len(ignored) > _IGNORED_SHOWN else ""
+    return f"Removing the Mission's worktree {worktree} also deletes the files git ignores there: {shown}{more}."
+
+
+def lands_from_own_worktree(repo: Path, manifest: LanesManifest) -> Path | None:
+    """The worktree a one-branch Mission lands from, or ``None`` when it lands from the root checkout or is no such Mission."""
+    return mission_worktree_holding(repo, manifest.mission_branch) if lands_mission_branch(repo, manifest) else None
 
 
 def switch_checkout_to_target(repo: Path, mission_branch: str, target_branch: str) -> None:
@@ -217,10 +259,11 @@ def expected_consolidate_checkout(repo: Path, manifest: LanesManifest, target_br
     ``--resume``) it is on the target. From any THIRD branch the mission is only
     reachable through its still-existing ``mission_branch``, so that is the
     branch to name -- ``target_branch`` would send the operator to a checkout
-    that does not carry the mission. Every other mission expects the target.
+    that does not carry the mission. A Mission in its own worktree (#7909), like
+    every other one, expects the target.
     """
     mission_branch = write_branch_for(manifest, stored_mission_meta(repo, manifest.mission_slug))
-    if mission_branch == manifest.target_branch:
+    if mission_branch == manifest.target_branch or mission_worktree_holding(repo, mission_branch) is not None:
         return target_branch
     head = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     if head == mission_branch:

@@ -82,9 +82,22 @@ _CLAIM_SLOTS = ("agent", "shell_pid", "shell_pid_created_at")
 _NO_STATE = Lane.GENESIS.value
 
 
+def _refuse_missing_worktree(feature_dir: Path) -> None:
+    """Refuse by the restoring command when the Mission's files are absent because its own worktree is (#7909)."""
+    from mission_runtime import missing_mission_worktree
+    from specify_cli.core.paths import get_main_repo_root
+
+    if (feature_dir / "meta.json").exists():
+        return
+    missing = missing_mission_worktree(get_main_repo_root(feature_dir.parent.parent), feature_dir.name)
+    if missing is not None:
+        raise MissionRowRefused(missing.error_code, str(missing)) from missing
+
+
 def _identity(feature_dir: Path) -> tuple[MissionIdentity, str]:
     identity = resolve_mission_identity(mission_home(feature_dir, "meta.json"))
     if not identity.mission_id:
+        _refuse_missing_worktree(feature_dir)
         raise MissionRowRefused(MissionRowRefused.NO_MISSION_ID, f"{feature_dir.name}: meta.json names no mission_id, so the Mission has no ledger")
     return identity, identity.mission_id
 

@@ -347,6 +347,11 @@ def _resolve_existing_for_slug(
     from mission_runtime import routes_through_coordination
 
     if topology is not None and not routes_through_coordination(topology):
+        # #7909: a default Mission's files are in its own worktree until it lands. The checkout
+        # is asked only when the root copy carries no ``meta.json``, so the happy path stays free of git.
+        held = None if (primary_candidate / "meta.json").is_file() else default_mission_topic_dir(repo_root, primary_candidate)
+        if held is not None:
+            return held
         return primary_candidate if primary_candidate.exists() else None
 
     # Coord-routing stored topology, OR an un-backfilled legacy mission (topology
@@ -1916,7 +1921,8 @@ def default_mission_topic_dir(repo_root: Path, composed: Path) -> Path | None:
     coordination worktree (the topic branch's only checkout) then holds it, so its
     ``meta.json`` is read when the root has none. Returns ``None`` -- keep *composed* -- for
     every explicit-topology or legacy Mission, a landed one (the one "landed" signal,
-    :func:`mission_runtime.mission_has_landed`), and when no non-lane checkout holding the
+    :func:`mission_runtime.mission_has_landed`; for a worktree kept after the landing, the
+    target branch's own record), and when no non-lane checkout holding the
     topic branch carries the Mission directory. ``meta.json`` is read through the one
     fail-closed reader (FR-007 / #3162). A corrupt or unreadable coordination-worktree copy raises
     :class:`~specify_cli.core.paths.MissionMetaReadError`: answering ``None`` would hand the caller
@@ -1942,7 +1948,7 @@ def default_mission_topic_dir(repo_root: Path, composed: Path) -> Path | None:
         raise
     if not meta:
         return None
-    from mission_runtime import default_mission_rule_applies, mission_has_landed
+    from mission_runtime import PlanningWriteRefUnavailable, default_mission_rule_applies, landed_on_its_target, mission_has_landed
 
     # The one FR-061 predicate (#7860, C-004): a default Mission's own Mission branch, until it lands.
     # The landing is read lazily, and only off the composed copy, as before.
@@ -1955,7 +1961,15 @@ def default_mission_topic_dir(repo_root: Path, composed: Path) -> Path | None:
         from specify_cli.missions.planning_branch_holder import held_dir
 
         return held_dir(repo_root, composed, root_copy_only=True)
-    if meta_dir == composed and mission_has_landed(composed):
+    if meta_dir == composed:
+        landed = mission_has_landed(composed)
+    else:
+        # A worktree kept after the landing still says "not landed"; only the target knows (#7909).
+        try:
+            landed = landed_on_its_target(repo_root, composed.name, meta)
+        except PlanningWriteRefUnavailable as exc:
+            raise MissionMetaReadError(meta_dir / "meta.json", exc) from exc
+    if landed:
         return None
     from specify_cli.status import topic_holder_mission_dir
 

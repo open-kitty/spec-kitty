@@ -1,0 +1,47 @@
+{
+  "accept_commit": "5fa2d32081c515953b76018d01ec10fb86450502",
+  "acceptance_history": [
+    {
+      "accept_commit": "5fa2d32081c515953b76018d01ec10fb86450502",
+      "acceptance_mode": "local",
+      "accepted_at": "2027-01-02T13:06:24.907446+00:00",
+      "accepted_by": "claude::python-pedro",
+      "accepted_from_commit": "0e98ab9bb76af0d347504cb90ff9b88107e707cb",
+      "path_conventions_waived": {
+        "reason": "No path convention of the Mission Type applies to a change across existing modules"
+      }
+    }
+  ],
+  "acceptance_mode": "local",
+  "accepted_at": "2027-01-02T13:06:24.907446+00:00",
+  "accepted_by": "claude::python-pedro",
+  "accepted_from_commit": "0e98ab9bb76af0d347504cb90ff9b88107e707cb",
+  "baseline_merge_commit": "97257cb72d8a4c6a0a9d3beae174baad5b22451e",
+  "create_return_branch": "main",
+  "created_at": "2027-01-02T07:46:12.759707+00:00",
+  "flattened": false,
+  "friendly_name": "Mission work leaves the root checkout alone",
+  "merged_at": "2027-01-02T13:08:47.370765+00:00",
+  "merged_commit": "e23c7eb68d19c73d9df8d2b726d268051c4b3cca",
+  "mid8": "01MBANT1",
+  "mission_base_sha": "97257cb72d8a4c6a0a9d3beae174baad5b22451e",
+  "mission_id": "01MBANT10GGC7PHXTE3FN3XNA2",
+  "mission_number": 276,
+  "mission_slug": "mission-work-leaves-root-checkout-01MBANT1",
+  "mission_type": "software-dev",
+  "purpose_context": "Operator ruling of 21 December 2026 on #7909, #7919 and #7974: Core mints the Mission branch without switching the human's checkout. The Mission branch gets a checkout of its own under .worktrees/ from create on; working in the repository root checkout is an explicit choice. Amends ADR 2026-11-06-3.",
+  "purpose_tldr": "Creating and finalizing a default Mission never changes which branch the user's own checkout is on.",
+  "slug": "mission-work-leaves-root-checkout-01MBANT1",
+  "target_branch": "main",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 1,
+    "from": "single_branch",
+    "rule": "code_lanes_le_1",
+    "target_protected": true,
+    "to": "single_branch",
+    "wp_count": 5
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

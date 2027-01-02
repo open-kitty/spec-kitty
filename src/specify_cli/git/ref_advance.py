@@ -820,6 +820,16 @@ def _checkouts_ready_for(
     return checkouts
 
 
+def refuse_unready_checkouts(repo_root: Path, branch: str, new_sha: str, *, old_sha: str) -> None:
+    """Ask, moving nothing, what :func:`advance_branch_ref` asks of every checkout of *branch* (for a dry run).
+
+    Raises:
+        RefAdvanceDirtyWorktreeError: a checkout of *branch* holds changes the advance would destroy.
+        RefAdvanceError: the worktrees could not be listed.
+    """
+    _checkouts_ready_for(repo_root, branch, new_sha, None, old_sha=old_sha)
+
+
 def _resync_checkouts(
     checkouts: list[Path],
     branch: str,

@@ -22,7 +22,7 @@ Syntax format in this reference:
 **Purpose**: Create or update a mission specification from a natural-language description.
 
 **Prerequisites**:
-- Run from the repository root checkout (no worktree).
+- Run from the repository root checkout. The Mission gets a worktree of its own; your checkout stays on its branch.
 - If the mission should land on a branch other than the current branch, resolve that intent first with `spec-kitty agent mission branch-context --json --target-branch <branch>`.
 - Discovery interview is required before generating artifacts.
 

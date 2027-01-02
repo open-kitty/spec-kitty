@@ -1,0 +1,6 @@
+schema_version: '1.0'
+id: review-independent
+title: The reviewer is separated from the implementer
+description: 'Every reviewer of the work package is separated from every implementer, under the separation rule the guard entry''s config states (charter ADR-0054, Amendment 2026-12-26; #531). Its config is the packs contract''s builtin-review-independent config, so the guard declares no config_schema. In foundation''s work-package lifecycle it guards every approving move, with the Operator''s rule: the roles differ and the profile or the tool differs; a role difference alone never separates.'
+interface: guard/1
+implemented_by: builtin:review-independent

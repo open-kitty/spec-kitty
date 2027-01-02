@@ -405,6 +405,8 @@ class LaneWorkspaceResult:
     vcs_backend_value: str
     execution_mode: str
     resolution_kind: str
+    #: The resolved workspace's own fact: the held branch is a covered explicit Mission's planning branch.
+    follows_holder: bool = False
     # WP01/T006/FR-006: lane-specific test database env vars, derived from
     # mission_slug + lane_id. Empty for planning-artifact resolutions
     # (no per-lane test DB needed when there is no per-lane worktree).
@@ -531,6 +533,7 @@ def create_lane_workspace(
             vcs_backend_value=vcs_backend_value,
             execution_mode=resolved_workspace.execution_mode,
             resolution_kind=resolved_workspace.resolution_kind,
+            follows_holder=resolved_workspace.follows_holder,
         )
 
     if lanes_manifest is None:
@@ -892,9 +895,7 @@ def _planning_lane_writes_on_mission_branch(main_repo_root: Path, mission_slug: 
 
     That checkout is never the repository root checkout, so the root checkout's branch says
     nothing about it. Decided by the planning workspace's own rule
-    (:func:`specify_cli.workspace.context.planning_mission_branch_target`), which excludes a
-    stored ``single_branch`` Mission: its planning lane stays the repository root checkout and
-    its #5296 waiver is unchanged.
+    (:func:`specify_cli.workspace.context.planning_mission_branch_target`).
     """
     from specify_cli.workspace.context import planning_mission_branch_target
 
@@ -906,11 +907,12 @@ def _planning_claim_waives_code_lanes(main_repo_root: Path, mission_slug: str, l
 
     Either the repository root checkout is on the target, or (#7860) the planning lane writes
     on the Mission branch of a default Mission that has not landed: code lanes reach the target
-    through ``spec-kitty consolidate`` and are never merged into the Mission branch.
+    through ``spec-kitty consolidate`` and are never merged into the Mission branch. A stored
+    ``single_branch`` Mission has no code lanes, so there is nothing to waive.
     """
     from specify_cli.lanes.compute import is_planning_lane
 
-    if not is_planning_lane(lane):
+    if not is_planning_lane(lane) or _is_single_branch_mission(main_repo_root, mission_slug):
         return False
     return _root_checkout_is_target(main_repo_root, lanes_manifest) or _planning_lane_writes_on_mission_branch(main_repo_root, mission_slug, lanes_manifest)
 

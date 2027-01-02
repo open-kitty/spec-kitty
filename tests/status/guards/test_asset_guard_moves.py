@@ -49,6 +49,7 @@ from specify_cli.status.guards.asset_runner import AssetExecutable
 from specify_cli.status.guards.run_warning import warn_pack_code_runs
 from specify_cli.status.models import Lane
 from specify_cli.status.store import read_events
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests._support.status_seed import seed_status_event
 from tests.specify_cli.cli.commands.agent.test_tasks_move_task_cli_4899 import _PARITY_MISSION_SLUG, _build_in_review_repo
 
@@ -539,8 +540,8 @@ def _step_mission(tmp_path: Path, *, granted: bool) -> tuple[Path, dict[str, str
     created = _run(repo, env, "agent", "mission", "create", "settle", "--mission-type", _TYPE, "--json")
     assert created.returncode == 0, created.stdout + created.stderr
     slug = _json(created.stdout)["mission_slug"]
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "create")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-q", "--allow-empty", "-m", "create")
     for event in ((), ("next",)):
         advanced = _run(repo, env, "next", "--agent", "claude", "--mission", slug, "--json", "--result", "success", *(("--event", *event) if event else ()))
         assert advanced.returncode == 0, advanced.stdout + advanced.stderr
@@ -566,7 +567,7 @@ def _settle(repo: Path, env: dict[str, str], slug: str) -> subprocess.CompletedP
 def test_a_step_transition_guarded_by_an_asset_guard_is_decided_by_it_at_next(tmp_path: Path, granted: bool, evidence: bool, outcome: str | None) -> None:
     repo, env, slug = _step_mission(tmp_path, granted=granted)
     if evidence:
-        (repo / "kitty-specs" / slug / "evidence.md").write_text("cited\n", encoding="utf-8")
+        (mission_dir_of(repo, slug) / "evidence.md").write_text("cited\n", encoding="utf-8")
 
     settled = _settle(repo, env, slug)
 

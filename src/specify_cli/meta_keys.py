@@ -17,9 +17,6 @@ TOPOLOGY_SOURCE_KEY = "topology_source"
 TOPOLOGY_SETTLED_KEY = "topology_settled"
 #: The write-once settlement record ``{rule, wp_count, code_lane_count, from, to, ...}``.
 TOPOLOGY_DECISION_KEY = "topology_decision"
-#: The branch the write checkout was on before a default create switched it onto the
-#: Mission topic branch; settlement to ``lanes_with_coord`` moves the checkout back to it.
-CREATE_RETURN_BRANCH_KEY = "create_return_branch"
 #: The commit the Mission branch was cut from (#7560), written once where the Mission branch
 #: is created (the topic/protected mint, or the coordination-branch create; for a coordination
 #: create the value equals ``coordination_branch_creation_base``). Absent on
@@ -42,11 +39,13 @@ class TopologySource(StrEnum):
 #: (FR-059).
 TOPOLOGY_HELP = (
     "Mission shape: single_branch | lanes | coord | lanes_with_coord. "
-    "Default (no --topology): create mints one Mission topic branch "
-    "(kitty/mission-<slug>-<mid8>) and checks it out, on any target, with no lanes, "
-    "worktrees or coordination branch; the first finalize-tasks then settles the "
+    "Default (no --topology): create makes one Mission branch (kitty/mission-<slug>-<mid8>), "
+    "on any target, and checks it out in the Mission's own worktree (.worktrees/<slug>-<mid8>-coord); "
+    "your checkout stays as it is. The first finalize-tasks then settles the "
     "shape by size: single_branch for at most 2 work packages or at most 1 code lane, "
     "else lanes_with_coord with the topic branch as the coordination branch. "
-    "lanes and coord are produced only by an explicit --topology. An explicit value "
+    "lanes and coord are produced only by an explicit --topology. To work in your own checkout "
+    "instead, pass --topology single_branch: on a protected target it switches the checkout to a "
+    "Mission branch, on any other it writes straight to the target. An explicit value "
     "always wins and is settled at create (--owned-checkout implies single_branch)."
 )

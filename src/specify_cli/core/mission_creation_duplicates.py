@@ -46,6 +46,20 @@ def _list_mission_scaffolds(repo_root: Path) -> frozenset[str]:
         return frozenset()
 
 
+def _existing_mission_dir(repo_root: Path, name: str) -> Path:
+    """Where Mission *name*'s files are: its own worktree when that holds them (#7909), else ``kitty-specs/`` of *repo_root*."""
+    from specify_cli.missions._read_path_resolver import default_mission_topic_dir
+
+    in_root = repo_root / KITTY_SPECS_DIR / name
+    try:
+        held: Path | None = default_mission_topic_dir(repo_root, in_root)
+    except MissionMetaReadError:
+        from specify_cli.lanes.branch_naming import coord_worktree_path_for_dir
+
+        return Path(coord_worktree_path_for_dir(repo_root, name)) / KITTY_SPECS_DIR / name
+    return held if held is not None else in_root
+
+
 def _minted_mission_branch_is_live(repo_root: Path, meta: dict[str, object]) -> bool:
     """True when *meta* records a minted ``mission_branch`` that exists in *repo_root* (#5726)."""
     from specify_cli.core import mission_creation as _mc
@@ -56,12 +70,12 @@ def _minted_mission_branch_is_live(repo_root: Path, meta: dict[str, object]) -> 
     return bool(_mc._local_branch_exists(repo_root, mission_branch))
 
 
-def _has_committed_documents(repo_root: Path, feature_dir: Path) -> bool:
+def _has_committed_documents(feature_dir: Path) -> bool:
     """Whether git tracks anything in the Mission's directory beside what the create itself put there."""
     from specify_cli.coordination.custody_recorder import mission_records_among
 
     try:
-        tracked = [Path(*name.parts) for name in tracked_paths(repo_root, pathspecs=(str(feature_dir),))]
+        tracked = [Path(*name.parts) for name in tracked_paths(feature_dir)]
     except GitCommandError:
         return True  # not established: treated as work, so the guard refuses
     return any(not mission_records_among([path]) and path.parts[-2:] not in _SCAFFOLD_TASK_FILES for path in tracked)
@@ -117,7 +131,7 @@ def _prior_mission_is_abandoned(
     verdict = is_abandoned(all_given_up=all_given_up, event_count=snapshot.event_count, spec_tracked=None)
     if verdict is None:
         # genesis candidate: committed documents decide, probed only now.
-        spec_tracked = _has_committed_documents(repo_root, feature_dir)
+        spec_tracked = _has_committed_documents(feature_dir)
         branch_live = (
             meta is not None
             and protected_mint_applies is not None
@@ -158,13 +172,15 @@ def _find_live_duplicate_mission(
     established, so refusing is the safe default. An explicit
     ``--allow-duplicate`` always overrides this guard regardless.
     """
+    from specify_cli.missions._read_path_resolver import coord_worktree_mission_names
+
     base_slug = strip_numeric_prefix(mission_slug)
 
-    for name in sorted(_list_mission_scaffolds(repo_root)):
+    for name in sorted({*_list_mission_scaffolds(repo_root), *coord_worktree_mission_names(repo_root)}):
         matches, candidate_mid8 = candidate_name_matches(name, base_slug)
         if not matches:
             continue
-        candidate_dir = repo_root / KITTY_SPECS_DIR / name
+        candidate_dir = _existing_mission_dir(repo_root, name)
 
         try:
             candidate_meta = load_meta_fail_closed(candidate_dir)

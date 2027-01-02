@@ -1040,7 +1040,7 @@ def _is_collapsed_untracked_directory(entry: StatusEntry) -> bool:
 
 
 def _resolve_git_context(repo_root: Path) -> tuple[str | None, Path, Path, tuple[StatusEntry, ...]]:
-    """Collect branch, worktree root, primary repo root, and dirty files."""
+    """Collect branch, worktree root, primary repo root, and dirty files of the checkout *repo_root*."""
     branch: str | None = None
     try:
         branch_value = run_git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=repo_root, check=True).stdout.strip()
@@ -1238,6 +1238,24 @@ def _planning_holding_checkout(repo_root: Path, feature: str, *, owned: OwnedChe
     # caller invariant), so ``write_dir`` is the pure declared-PRIMARY derivation: no coordination
     # state is established.
     holder: Path = placement_seam(repo_root, feature, owned=owned).write_dir(_accept_planning_artifact_kinds()[_spec_file()]).surface_root
+    return holder
+
+
+def _own_mission_worktree(repo_root: Path, feature_dir: Path, *, owned: OwnedCheckout | None = None) -> Path | None:
+    """The worktree that holds a one-branch or default Mission when that is not the root checkout (#7909), else ``None``.
+
+    Acceptance judges the checkout that holds the Mission: what is uncommitted there blocks
+    it, and neither the branch nor the user's own changes of the repository root checkout do.
+    """
+    from specify_cli.coordination.planning_commit import primary_partition_checkout
+    from specify_cli.lanes.single_branch_landing import is_single_branch_meta
+    from specify_cli.meta_keys import TopologySource
+    from specify_cli.mission_metadata import load_meta_or_empty
+
+    meta = load_meta_or_empty(feature_dir)
+    if owned is not None or not (is_single_branch_meta(meta) or meta.get("topology_source") == TopologySource.DEFAULT):
+        return None
+    holder: Path | None = primary_partition_checkout(repo_root, feature_dir.name)
     return holder
 
 
@@ -1495,7 +1513,8 @@ def collect_feature_summary(
     if not feature_dir.exists():
         raise AcceptanceError(f"Mission directory not found: {feature_dir}")
 
-    branch, worktree_root, primary_repo_root, git_dirty_raw = _resolve_git_context(repo_root)
+    mission_worktree = _own_mission_worktree(repo_root, feature_dir, owned=owned)
+    branch, worktree_root, primary_repo_root, git_dirty_raw = _resolve_git_context(mission_worktree or repo_root)
 
     status_feature_dir = _status_read_feature_dir(repo_root, feature, feature_dir, owned=owned)
     git_dirty = _accept_dirty_gate(
@@ -1586,6 +1605,7 @@ def collect_feature_summary(
         strict_metadata=strict_metadata,
         candidate_source_roots=_approved_lane_source_roots(repo_root, feature_dir, gathered.work_packages),
         holding_checkout=_planning_holding_checkout(repo_root, primary_slug, owned=owned),
+        mission_worktree=mission_worktree,
         path_conventions_waiver_reason=path_conventions_waiver_reason,
     )
     if dedup_tokens:
@@ -2143,7 +2163,10 @@ def _build_acceptance_instructions(
         # FR-036: pr mode removes absorbed lanes itself; no raw ``git worktree remove`` / ``git branch -d``.
         cleanup_instructions.append(f"Lanes the pushed pull request head does not carry yet stay in place; after it lands, run `{_PRUNE_BACKSTOP}`.")
         return instructions, cleanup_instructions
-    if summary.worktree_root != summary.primary_repo_root:
+    from specify_cli.coordination.planning_commit import primary_partition_checkout
+
+    # The Mission's own worktree is not for the prune: ``consolidate`` removes it (#7909).
+    if summary.worktree_root not in (summary.primary_repo_root, primary_partition_checkout(summary.primary_repo_root, summary.feature)):
         # #7327: like the pr arm (FR-036), never hand the operator a raw
         # ``git worktree remove`` recipe; the guarded removal is the CLI's own,
         # with the prune backstop behind it.

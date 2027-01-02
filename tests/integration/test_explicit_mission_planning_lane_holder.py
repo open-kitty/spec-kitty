@@ -273,7 +273,7 @@ def test_the_label_names_an_explicit_planning_branch_as_the_target() -> None:
     """Review cycle 1: an explicit planning branch is the target branch, never 'the coordination branch'."""
     assert workspace_context.mission_branch_label(_TARGET, follows_holder=True) == f"the planning branch {_TARGET} (the target branch)"
     default = "kitty/mission-example-01ABCDEF"
-    assert workspace_context.mission_branch_label(default) == f"the Mission branch {default} (the coordination branch)"
+    assert workspace_context.mission_branch_label(default) == f"the Mission branch {default}"
     # A workspace carries the fact, so a target branch that happens to look like a Mission branch is still the target.
     workspace = workspace_context.ResolvedWorkspace(
         _SLUG, "WP01", "planning_artifact", "frontmatter", "mission_branch_checkout", "w", Path("/w"), default, "lane-planning", [], follows_holder=True

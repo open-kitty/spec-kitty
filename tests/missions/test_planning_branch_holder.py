@@ -441,13 +441,14 @@ def test_the_lookup_refusal_and_the_read_refusal_share_one_wording(layout: Layou
     assert str(lookup.value) == str(read.value)
 
 
-def test_a_lookup_miss_adds_at_most_one_git_call(layout: Layout, git_calls: list[list[str]]) -> None:
+def test_a_lookup_miss_adds_at_most_two_git_calls(layout: Layout, git_calls: list[list[str]]) -> None:
+    """One for a covered explicit Mission without a root copy (#7980), one for a default Mission whose own worktree is gone (#7909)."""
     from specify_cli.context.mission_resolver import MissionNotFoundError, resolve_mission
 
     git_calls.clear()
     with pytest.raises(MissionNotFoundError):
         resolve_mission("002-legacy", layout.root)
-    assert len(git_calls) <= 1, git_calls
+    assert len(git_calls) <= 2, git_calls
 
 
 def test_a_lookup_hit_of_an_uncovered_mission_adds_no_git_call_while_covered_missions_exist(

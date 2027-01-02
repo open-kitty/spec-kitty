@@ -10,6 +10,7 @@ module owns, goes through a lazy in-function
 from __future__ import annotations
 
 import contextlib
+import shlex
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,7 +27,7 @@ from kernel.git import GitCommandError, changed_paths, tracked_paths
 from specify_cli.core.git_ops import get_current_branch
 from specify_cli.core.mission_creation_errors import ProtectedMintRefusedError
 from specify_cli.coordination.coherence import CheckoutRole, ResidueContext
-from specify_cli.git.destructive_guard import guarded_branch_delete, guarded_tree_delete, guarded_worktree_prune
+from specify_cli.git.destructive_guard import guarded_branch_delete, guarded_tree_delete, guarded_worktree_prune, guarded_worktree_remove
 from specify_cli.git.ref_advance import RefRestoreError, restore_branch_ref
 from specify_cli.mission_metadata import load_meta_or_empty
 
@@ -235,6 +236,10 @@ class CreateRollbackJournal:
     own_paths: tuple[Path, ...] = ()
     #: Whether the Mission's ledger was started; a scaffold without one cannot be resumed.
     ledger_started: bool = False
+    #: Whether this create works in a worktree of its own (#7909). It touches nothing else, so its
+    #: undo touches nothing else: what changed in the user's checkout or on other branches
+    #: meanwhile is someone else's.
+    in_own_worktree: bool = False
 
     def record_scaffold(self, scaffold_dir: Path, own_paths: tuple[Path, ...]) -> None:
         """Record the scaffold before it is written; a directory already there is not this create's."""
@@ -302,6 +307,40 @@ def _delete_created_branch(repo_root: Path, branch: str, creation_base: str | No
         guarded_branch_delete(repo_root, branch, creation_base=creation_base)
 
 
+def _remove_created_worktree(ctx: _CoordCreateRollbackContext) -> None:
+    """Remove the worktree of a branch THIS create minted: no one else could have written to it.
+
+    The context says so outright. Judging the worktree by the Mission's own record, as the shared
+    teardown does, fails when the create stopped before its ledger existed (#7909).
+    """
+    from specify_cli.coordination.workspace import CoordinationWorkspace
+
+    path = CoordinationWorkspace.worktree_path(ctx.repo_root, ctx.mission_slug_formatted, ctx.mid8)
+    if path.exists():
+        with contextlib.suppress(Exception):
+            guarded_worktree_remove(path, retain=False, context=_CREATE_OWNED)
+
+
+def _tear_down_reused_worktree(ctx: _CoordCreateRollbackContext) -> None:
+    """Tear down the worktree of a branch that existed before this create, which may hold earlier work.
+
+    Judged as a coordination worktree, where only spec-kitty's own bookkeeping is disposable (#5965);
+    on refusal the Mission directory stays and the teardown refuses too.
+    """
+    from specify_cli.coordination.teardown import teardown_coordination_topology
+    from specify_cli.missions._read_path_resolver import coord_feature_dir
+
+    repo_root, slug = ctx.repo_root, ctx.mission_slug_formatted
+    coord_mission_dir = coord_feature_dir(repo_root, slug, ctx.mid8)
+    if coord_mission_dir.exists():
+        with contextlib.suppress(Exception):
+            guarded_tree_delete(coord_mission_dir, context=ResidueContext.for_mission(repo_root, slug, CheckoutRole.COORDINATION))
+    with contextlib.suppress(Exception):
+        # The single shared teardown seam; a half-created mission has no retrospective to persist,
+        # and the surface being discarded is this create's own, so the ledger guard is skipped.
+        teardown_coordination_topology(repo_root, slug, ctx.mid8, persist=False, check_ledger=False)
+
+
 def _rollback_coordination_surface(ctx: _CoordCreateRollbackContext) -> None:
     """Best-effort: undo the coordination worktree/branch a failed create produced (T032/US1.5).
 
@@ -310,36 +349,16 @@ def _rollback_coordination_surface(ctx: _CoordCreateRollbackContext) -> None:
     git refuses to delete (or reset, while checked out) a branch that is
     checked out in a worktree.
 
-    Every byte the coordination worktree holds at this point was written by
-    THIS create (the seed and/or the creation-events commit — or nothing, if
-    the failure struck before either ran): clearing the Mission dir before
-    teardown is therefore sanctioned (D6), not a destructive-guard bypass —
-    ``CoordinationWorkspace.teardown`` refuses a dirty worktree, and the
-    untracked seed content left behind by an interrupted create would
+    Every byte this create wrote there (the Mission's files, the seed, the
+    creation-events commit) is its own to discard (D6), not a destructive-guard
+    bypass: the untracked content an interrupted create leaves behind would
     otherwise orphan the worktree forever.
     """
-    from specify_cli.coordination.teardown import teardown_coordination_topology
-    from specify_cli.missions._read_path_resolver import coord_feature_dir
-
     repo_root = ctx.repo_root
-    coord_mission_dir = coord_feature_dir(repo_root, ctx.mission_slug_formatted, ctx.mid8)
-    if coord_mission_dir.exists():
-        # Guarded (#5965). A branch THIS create minted has a coordination
-        # worktree no one else could have written to, so its Mission dir is
-        # tool-owned. A reused branch's worktree may hold earlier work: judged
-        # as a coordination worktree, where only spec-kitty's own bookkeeping
-        # is disposable; on refusal the dir stays and teardown refuses too.
-        with contextlib.suppress(Exception):
-            guarded_tree_delete(
-                coord_mission_dir,
-                context=_CREATE_OWNED
-                if ctx.coordination_branch_created
-                else ResidueContext.for_mission(repo_root, ctx.mission_slug_formatted, CheckoutRole.COORDINATION),
-            )
-    with contextlib.suppress(Exception):
-        # The single shared teardown seam; a half-created mission has no retrospective to persist,
-        # and the surface being discarded is this create's own, so the ledger guard is skipped.
-        teardown_coordination_topology(repo_root, ctx.mission_slug_formatted, ctx.mid8, persist=False, check_ledger=False)
+    if ctx.coordination_branch_created:
+        _remove_created_worktree(ctx)
+    else:
+        _tear_down_reused_worktree(ctx)
     with contextlib.suppress(Exception):
         guarded_worktree_prune(repo_root)
     current_tip = None
@@ -385,6 +404,8 @@ def _restore_git_state_after_failed_create(
     Rollback is best-effort and never raises — it must not mask the original
     creation failure. The checkout is restored *before* any branch delete
     because git refuses to delete a branch that is currently checked out.
+
+    Not for a create in a worktree of its own: see :func:`undo_own_worktree_create`.
 
     Single-writer assumption: mission-create is an operator action, so the
     coordination-branch diff (present now minus present before) identifies
@@ -440,3 +461,29 @@ def _restore_git_state_after_failed_create(
     known_base = {coord_rollback.coordination_branch: coord_rollback.creation_base} if coord_rollback is not None else {}
     for branch in sorted(orphaned):
         _delete_created_branch(repo_root, branch, known_base.get(branch))
+
+
+def undo_own_worktree_create(journal: CreateRollbackJournal, failure: BaseException) -> None:
+    """Undo a failed create that worked in a worktree of its own (#7909): that worktree and its branch, nothing else.
+
+    Another create, or the user, may have been at work meanwhile, so neither the user's checkout
+    nor a branch this create did not make is looked at. A branch that holds more than this
+    create wrote (a commit hook's file) is kept, and *failure* then names it.
+    """
+    from specify_cli.coordination.workspace import CoordinationWorkspace
+
+    if journal.coord is None:
+        return
+    _rollback_coordination_surface(journal.coord)
+    repo_root, branch = journal.coord.repo_root, journal.coord.coordination_branch
+    if _rev_parse_or_none(repo_root, f"refs/heads/{branch}") is None:
+        return
+    worktree = CoordinationWorkspace.worktree_path(repo_root, journal.coord.mission_slug_formatted, journal.coord.mid8)
+    if worktree.exists():
+        kept = (
+            f"The worktree {worktree} and its branch {branch} were kept, because git could not remove the worktree. "
+            f"Remove them with `git worktree remove --force --force {shlex.quote(str(worktree))}` and then `git branch -D {branch}` when you do not need them."
+        )
+    else:
+        kept = f"The branch {branch} was kept, because it holds a file this command did not write. Delete it with `git branch -D {branch}` when you do not need it."
+    failure.args = (f"{failure}\n{kept}",) if failure.args else (kept,)

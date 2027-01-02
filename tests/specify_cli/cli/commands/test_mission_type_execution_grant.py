@@ -35,6 +35,7 @@ from specify_cli.core import charter_provider as cp
 from specify_cli.core.execution_grants import BY_PROJECT_GRANT, BY_SUPPLY_FLAG, GRANTS_FILE, recorded_grant
 from specify_cli.core.governance_provider import POINTER_PATH, GovernanceRefusal, served_definition
 from specify_cli.core.mission_creation import create_mission_core
+from tests._support.mission_layout import mission_dir_of
 from tests.core.test_charter_provider import _ApiException, _client_module, _served_entry, _served_foundation, _served_guard, _Service
 from tests.integration.test_explicit_supply_journey import _Project, _supplied_copy
 from tests.next.test_asset_carriage import _GUARD, ASSET_ID, ENTRY, PACK_NAME, SIDECAR, build_pack
@@ -137,7 +138,7 @@ def test_a_mission_created_from_a_trusted_supply_records_the_grant_with_its_copy
     out = project.ok("agent", "mission", "create", "demo", "--mission-type", "software-dev", "--json")
     created = json.JSONDecoder().raw_decode(out[out.index("{") :])[0]
 
-    recorded = frozen_definition(project.root / "kitty-specs" / str(created["mission_slug"]))
+    recorded = frozen_definition(mission_dir_of(project.root, str(created["mission_slug"])))
     assert recorded is not None
     grant = recorded_grant(recorded)
     assert grant is not None and (grant.pack, grant.by) == ("software-dev", BY_SUPPLY_FLAG)

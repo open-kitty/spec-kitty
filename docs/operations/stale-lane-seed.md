@@ -40,6 +40,9 @@ it by mistake, restore the unrelated missions with
 
 ## Manual fix: flatten this mission only
 
+> **Not for a Mission created without `--topology`.** Its `-coord` worktree and its
+> `kitty/mission-<mission>` branch hold all of its files. Removing them deletes the Mission.
+
 (`spec-kitty doctor coordination` prints the exact
 `.worktrees/<mission>-<mid8>-coord` path for your mission — use that instead
 of hand-constructing it.)

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import subprocess
+
 import pytest
 
 import specify_cli.workspace.context as workspace_context_module
@@ -26,12 +28,13 @@ from specify_cli.workspace.context import (
 )
 from tests._support.status_seed import seed_status_event
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.git_repo]
 
 
 @pytest.fixture
 def kittify_project(tmp_path: Path) -> Path:
     (tmp_path / ".kittify" / "workspaces").mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     return tmp_path
 
 

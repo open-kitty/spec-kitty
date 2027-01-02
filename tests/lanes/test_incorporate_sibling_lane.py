@@ -568,7 +568,7 @@ def test_prepare_incorporation_in_process(tmp_path: Path, monkeypatch: pytest.Mo
     probes = [
         ("read_lanes_json", _corrupt, persistence, "lanes.json cannot be read", IncorporateCode.PROBE_FAILED),
         ("read_lanes_json", lambda _path: None, persistence, "has no lanes.json", IncorporateCode.PROBE_FAILED),
-        ("read_lanes_json", lambda _path: planning, persistence, "repository root checkout", IncorporateCode.PLANNING_LANE),
+        ("read_lanes_json", lambda _path: planning, persistence, "shared checkout", IncorporateCode.PLANNING_LANE),
         ("resolve_status_read", _unreadable, status_module, "cannot be read", IncorporateCode.PROBE_FAILED),
     ]
     for name, replacement, module, expected, code in probes:
@@ -582,7 +582,7 @@ def test_prepare_incorporation_in_process(tmp_path: Path, monkeypatch: pytest.Mo
     )
 
     workspace = resolve_workspace_for_wp(repo, slug, "WP02")
-    root_workspace = SimpleNamespace(runs_in_checkout_root=True)
+    root_workspace = SimpleNamespace(runs_in_checkout_root=True, worktree_path=repo)
     _refused(lambda: _run_incorporation(repo, slug, "WP02", cast("ResolvedWorkspace", root_workspace), sibling), IncorporateCode.PLANNING_LANE)
     assert _run_incorporation(repo, slug, "WP02", workspace, None) is None
     stale = SiblingStamp(lane_id=LANE_A, branch=route.lane_a_branch, stamp=git_rev(repo, f"{route.lane_a_stamp}~1"), wp_ids=("WP01",))

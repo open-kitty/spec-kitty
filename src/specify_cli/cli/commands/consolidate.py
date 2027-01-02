@@ -74,7 +74,7 @@ from kernel.git.read_cache import git_read_cache_scope
 from specify_cli.version_utils import cli_version
 from specify_cli.cli.console import console
 from specify_cli.cli.helpers import show_banner
-from specify_cli.context.mission_resolver import mission_not_found_message
+from specify_cli.context.mission_resolver import mission_lookup_refusal
 from specify_cli.core.context_validation import require_main_repo
 from specify_cli.core.paths import (
     MissionMetaReadError,
@@ -315,7 +315,7 @@ def _resolved_mission_dir_exists(repo_root: Path, resolved_slug: str) -> bool:
     the RAW handle, unchanged, on a miss): a handle that resolves to no
     PRIMARY-partition mission dir is a not-found. This is the predicate the
     fresh/resume gates use to refuse an unknown ``--mission`` with the canonical
-    :func:`mission_not_found_message` instead of the misleading downstream errors
+    :func:`mission_lookup_refusal` instead of the misleading downstream errors
     ("lanes.json is required …" / "No interrupted merge to resume").
 
     Deliberately NOT folded into the shared ``_resolve_slug_or_exit`` helper:
@@ -335,6 +335,21 @@ def _resolved_mission_dir_exists(repo_root: Path, resolved_slug: str) -> bool:
     except StatusReadPathNotFound:
         return True
     return candidate.exists()
+
+
+def _mission_dir_present_or_restored(repo_root: Path, resolved_slug: str, *, may_restore: bool) -> bool:
+    """:func:`_resolved_mission_dir_exists`, after bringing back a coordination worktree that is gone (#5406).
+
+    A default Mission's files are only in its worktree (#7909), so the lookup must not refuse
+    before the restore. A dry run writes nothing and keeps the refusal, which names the command.
+    """
+    if _resolved_mission_dir_exists(repo_root, resolved_slug):
+        return True
+    if not may_restore:
+        return False
+    from specify_cli.consolidation.entry_preflight import rematerialize_coordination_surface
+
+    return rematerialize_coordination_surface(get_main_repo_root(repo_root), resolved_slug) and _resolved_mission_dir_exists(repo_root, resolved_slug)
 
 
 def _teardown_coordination_for_abort(
@@ -848,8 +863,8 @@ def _dispatch_resume(repo_root: Path, mission: str | None, *, json_output: bool 
     # as "No interrupted merge to resume". The gate is confined to this caller (and
     # the fresh flow) — never the shared ``_resolve_slug_or_exit`` — so ``--abort``
     # stays tolerant.
-    if resolved and not _resolved_mission_dir_exists(repo_root, resolved):
-        error_msg = mission_not_found_message(resolved)
+    if resolved and not _mission_dir_present_or_restored(repo_root, resolved, may_restore=True):
+        error_msg = mission_lookup_refusal(repo_root, resolved)
         if json_output:
             print(json.dumps({"spec_kitty_version": cli_version(), "error": error_msg}))
         else:
@@ -1486,8 +1501,8 @@ def _run_consolidate_in_scope(options: ConsolidateOptions) -> None:
     # the fresh flow (``not resume``): the resume flow has its OWN gate in
     # ``_dispatch_resume`` and, when it adopts a slug from active merge state, that
     # mission is known-good — re-probing the dir here would wrongly reject it.
-    if not resume and resolved_mission and not _resolved_mission_dir_exists(repo_root, resolved_mission):
-        error_msg = mission_not_found_message(resolved_mission)
+    if not resume and resolved_mission and not _mission_dir_present_or_restored(repo_root, resolved_mission, may_restore=not dry_run):
+        error_msg = mission_lookup_refusal(repo_root, resolved_mission)
         if json_output:
             print(json.dumps({"spec_kitty_version": cli_version(), "error": error_msg}))
         else:

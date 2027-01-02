@@ -96,7 +96,7 @@
        "deprecated": false
       },
       "create": {
-       "help": "Create new mission directory structure in the project root checkout.\n\nThis command is designed for AI agents to call programmatically.\nCreates mission directory in kitty-specs/ and commits to the current branch.\n\nExamples:\n    spec-kitty agent mission create dashboard --mission-type software-dev --json",
+       "help": "Create a Mission: its branch, its folder in kitty-specs/ and its first commit.\n\nThis command is designed for AI agents to call programmatically. Without --topology\nthe Mission gets a worktree of its own under .worktrees/ and your checkout is left\nas it is; the output names the folder. With --topology the files are written in\nyour checkout.\n\nExamples:\n    spec-kitty agent mission create dashboard --mission-type software-dev --json",
        "hidden": false,
        "deprecated": false
       },

@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests._support.mission_definition import pinned_with_outputs
 
 # Each case drives a dozen real CLI calls on a fresh repository (pytest.ini: mark, never raise the default).
@@ -45,7 +46,7 @@ class _Mission:
 
     @property
     def feature_dir(self) -> Path:
-        return self.repo / "kitty-specs" / self.slug
+        return mission_dir_of(self.repo, self.slug)
 
     def meta(self) -> dict[str, object]:
         loaded: dict[str, object] = json.loads((self.feature_dir / "meta.json").read_text(encoding="utf-8"))
@@ -138,7 +139,8 @@ def _approved_planning_only_mission(tmp_path: Path, *, topology: str | None = No
         f"owned_files:\n  - docs/design/**\ncreate_intent:\n  - {_OWNED}\nsubtasks:\n  - T1\n---\n# WP01\n\n- [ ] T1 write\n",
         encoding="utf-8",
     )
-    _commit_all(repo, "planning")
+    held = checkout_of(repo, mission.slug)
+    _commit_all(held, "planning")
     _sk(repo, env, "agent", "mission", "finalize-tasks", "--mission", mission.slug, "--json", check=True)
     report = tmp_path / "analysis.md"
     report.write_text(
@@ -147,18 +149,18 @@ def _approved_planning_only_mission(tmp_path: Path, *, topology: str | None = No
         encoding="utf-8",
     )
     _sk(repo, env, "agent", "mission", "record-analysis", "--mission", mission.slug, "--input-file", str(report), check=True)
-    _commit_all(repo, "analysis")
+    _commit_all(held, "analysis")
     _sk(repo, env, "agent", "action", "implement", "WP01", "--agent", "alice", "--mission", mission.slug, check=True)
-    (repo / _OWNED).parent.mkdir(parents=True, exist_ok=True)
-    (repo / _OWNED).write_text("# Design note\n", encoding="utf-8")
-    _git(repo, "add", "--", _OWNED)
-    _git(repo, "commit", "-qm", "feat(WP01): design note")
+    (held / _OWNED).parent.mkdir(parents=True, exist_ok=True)
+    (held / _OWNED).write_text("# Design note\n", encoding="utf-8")
+    _git(held, "add", "--", _OWNED)
+    _git(held, "commit", "-qm", "feat(WP01): design note")
     _sk(repo, env, "agent", "tasks", "mark-status", "T1", "--wp", "WP01", "--status", "done", "--mission", mission.slug, check=True)
-    _commit_all(repo, "status residue")
+    _commit_all(held, "status residue")
     _sk(repo, env, "agent", "tasks", "move-task", "WP01", "--to", "for_review", "--agent", "alice", "--note", "done", "--mission", mission.slug, check=True)
     _sk(repo, env, "agent", "action", "review", "WP01", "--agent", "bob", "--mission", mission.slug, check=True)
     _sk(repo, env, "agent", "tasks", "move-task", "WP01", "--to", "approved", "--agent", "bob", "--note", "ok", "--mission", mission.slug, check=True)
-    assert _git(repo, "status", "--porcelain") == "", "fixture: the checkout is clean before accept"
+    assert _git(held, "status", "--porcelain") == "", "fixture: the checkout is clean before accept"
     return mission
 
 
@@ -169,7 +171,7 @@ def _assert_default_on_mission_branch(mission: _Mission) -> str:
     assert lanes["planning_artifact_wps"] == ["WP01"] and [lane["lane_id"] for lane in lanes["lanes"]] == ["lane-planning"], (
         f"fixture: planning-only; lanes={lanes}"
     )
-    branch = _git(mission.repo, "rev-parse", "--abbrev-ref", "HEAD")
+    branch = _git(checkout_of(mission.repo, mission.slug), "rev-parse", "--abbrev-ref", "HEAD")
     assert branch == meta.get("mission_branch") and branch != "main", f"fixture: the checkout is on the Mission branch; branch={branch} meta={meta}"
     assert subprocess.run(["git", "cat-file", "-e", f"main:{_OWNED}"], cwd=mission.repo, capture_output=True).returncode != 0, (
         "fixture: the planning work is not on the target yet"

@@ -64,15 +64,10 @@ def _run_create_feature(
     ):
         result = runner.invoke(app, args)
 
-    # Find written meta.json
+    # Find written meta.json, in the Mission's own worktree
     meta = None
-    kitty_specs = repo / "kitty-specs"
-    if kitty_specs.exists():
-        for d in kitty_specs.iterdir():
-            meta_file = d / "meta.json"
-            if meta_file.exists():
-                meta = json.loads(meta_file.read_text(encoding="utf-8"))
-                break
+    for meta_file in repo.glob(".worktrees/*-coord/kitty-specs/*/meta.json"):
+        meta = json.loads(meta_file.read_text(encoding="utf-8"))
 
     return result, meta
 
@@ -187,6 +182,7 @@ def test_create_feature_rejects_worktree_context(tmp_path: Path, monkeypatch: py
     assert result.exit_code != 0
     assert "worktree" in result.output
     assert not list((repo / "kitty-specs").iterdir())
+    assert not (repo / ".worktrees").exists()
 
 
 def test_create_feature_rejects_detached_head(tmp_path: Path) -> None:

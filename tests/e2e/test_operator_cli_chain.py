@@ -440,14 +440,14 @@ def _scaffold_minimal_mission(project: Path, run_cli: RunCli) -> tuple[str, Path
         encoding="utf-8",
     )
     subprocess.run(
-        ["git", "add", str(spec_path.relative_to(project))],
-        cwd=project,
+        ["git", "add", str(spec_path)],
+        cwd=feature_dir,
         check=True,
         capture_output=True,
     )
     subprocess.run(
         ["git", "commit", "-m", "Populate golden-path demo spec.md (substantive FR row)"],
-        cwd=project,
+        cwd=feature_dir,
         check=True,
         capture_output=True,
     )
@@ -511,13 +511,13 @@ def _scaffold_minimal_mission(project: Path, run_cli: RunCli) -> tuple[str, Path
     # Commit the seed (clean working tree is required by finalize-tasks).
     subprocess.run(
         ["git", "add", "."],
-        cwd=project,
+        cwd=feature_dir,
         check=True,
         capture_output=True,
     )
     subprocess.run(
         ["git", "commit", "-m", "Seed minimal golden-path demo mission"],
-        cwd=project,
+        cwd=feature_dir,
         check=True,
         capture_output=True,
     )

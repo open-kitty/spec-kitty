@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -62,8 +63,8 @@ def _workspace(lane_id: str, wp_ids: tuple[str, ...]) -> ResolvedWorkspace:
     )
 
 
-def _repo_root_workspace(wp_ids: tuple[str, ...] = ("WP01", "WP02")) -> ResolvedWorkspace:
-    return _workspace(PLANNING_LANE_ID, wp_ids)
+def _repo_root_workspace(repo: Path, wp_ids: tuple[str, ...] = ("WP01", "WP02")) -> ResolvedWorkspace:
+    return replace(_workspace(PLANNING_LANE_ID, wp_ids), worktree_path=repo)
 
 
 def test_review_arm_names_the_other_actor_holding_a_wp_in_progress(tmp_path: Path) -> None:
@@ -71,7 +72,7 @@ def test_review_arm_names_the_other_actor_holding_a_wp_in_progress(tmp_path: Pat
     write_wp(repo, MISSION, "in_progress", "WP01", agent="alice")
     write_wp(repo, MISSION, "for_review", "WP02", agent="bob")
 
-    writers = shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(), "bob")
+    writers = shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(repo), "bob")
 
     assert writers == [SharedWorkspaceWriter(MISSION, "WP01", "in_progress", "alice")]
     assert writers[0].warning() == f"Warning: {MISSION}/WP01 is in_progress by alice in this workspace; one writer per checkout."
@@ -82,7 +83,7 @@ def test_implement_arm_names_a_wp_another_actor_has_in_review(tmp_path: Path) ->
     write_wp(repo, MISSION, "in_review", "WP01", agent="reviewer-rae")
     write_wp(repo, MISSION, "planned", "WP02", agent="alice")
 
-    writers = shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(), "alice")
+    writers = shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(repo), "alice")
 
     assert [(w.wp_id, w.lane, w.actor) for w in writers] == [("WP01", "in_review", "reviewer-rae")]
 
@@ -93,7 +94,7 @@ def test_single_branch_scan_crosses_missions(tmp_path: Path) -> None:
     _write_repo_root_lane(repo, OTHER_MISSION, "WP01")
     write_wp(repo, OTHER_MISSION, "in_progress", "WP01", agent="carol")
 
-    writers = shared_workspace_writers(repo, MISSION, "WP01", _repo_root_workspace(), "alice")
+    writers = shared_workspace_writers(repo, MISSION, "WP01", _repo_root_workspace(repo), "alice")
 
     assert [(w.mission_slug, w.wp_id, w.actor) for w in writers] == [(OTHER_MISSION, "WP01", "carol")]
 
@@ -118,7 +119,7 @@ def test_no_concurrent_writer_means_no_warning(tmp_path: Path) -> None:
     write_wp(repo, MISSION, "planned", "WP01", agent="alice")
     write_wp(repo, MISSION, "for_review", "WP02", agent="bob")
 
-    assert shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(), "bob") == []
+    assert shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(repo), "bob") == []
 
 
 def test_same_actor_is_not_a_shared_writer(tmp_path: Path) -> None:
@@ -126,21 +127,21 @@ def test_same_actor_is_not_a_shared_writer(tmp_path: Path) -> None:
     write_wp(repo, MISSION, "in_progress", "WP01", agent="alice")
     write_wp(repo, MISSION, "planned", "WP02", agent="alice")
 
-    assert shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(), "alice") == []
+    assert shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(repo), "alice") == []
 
 
 def test_the_calling_wp_itself_is_never_reported(tmp_path: Path) -> None:
     repo = _single_branch_repo(tmp_path)
     write_wp(repo, MISSION, "in_progress", "WP01", agent="alice")
 
-    assert shared_workspace_writers(repo, MISSION, "WP01", _repo_root_workspace(("WP01",)), "bob") == []
+    assert shared_workspace_writers(repo, MISSION, "WP01", _repo_root_workspace(repo, ("WP01",)), "bob") == []
 
 
 def test_unknown_calling_actor_counts_as_different(tmp_path: Path) -> None:
     repo = _single_branch_repo(tmp_path)
     write_wp(repo, MISSION, "in_progress", "WP01", agent="alice")
 
-    assert len(shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(), None)) == 1
+    assert len(shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(repo), None)) == 1
 
 
 def test_in_progress_scan_keeps_its_public_behaviour_and_ignores_in_review(tmp_path: Path) -> None:
@@ -156,7 +157,7 @@ def test_warn_helper_prints_each_warning_and_returns_the_lines(tmp_path: Path, c
     write_wp(repo, MISSION, "in_progress", "WP01", agent="alice")
     write_wp(repo, MISSION, "planned", "WP02", agent="bob")
 
-    lines = workflow_executor.warn_shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(), "bob")
+    lines = workflow_executor.warn_shared_workspace_writers(repo, MISSION, "WP02", _repo_root_workspace(repo), "bob")
 
     assert lines == [f"Warning: {MISSION}/WP01 is in_progress by alice in this workspace; one writer per checkout."]
     assert capsys.readouterr().out.splitlines() == lines
@@ -166,7 +167,7 @@ def test_warn_helper_prints_nothing_without_a_concurrent_writer(tmp_path: Path, 
     repo = _single_branch_repo(tmp_path)
     write_wp(repo, MISSION, "planned", "WP01", agent="alice")
 
-    assert workflow_executor.warn_shared_workspace_writers(repo, MISSION, "WP01", _repo_root_workspace(), "alice") == []
+    assert workflow_executor.warn_shared_workspace_writers(repo, MISSION, "WP01", _repo_root_workspace(repo), "alice") == []
     assert capsys.readouterr().out == ""
 
 
@@ -177,7 +178,7 @@ def test_warn_helper_survives_an_unrelated_mission_whose_status_cannot_be_read(t
     _write_single_branch_meta(repo, OTHER_MISSION)
     _write_repo_root_lane(repo, OTHER_MISSION, "WP01")
 
-    assert workflow_executor.warn_shared_workspace_writers(repo, MISSION, "WP01", _repo_root_workspace(), "alice") == []
+    assert workflow_executor.warn_shared_workspace_writers(repo, MISSION, "WP01", _repo_root_workspace(repo), "alice") == []
     assert capsys.readouterr().out == ""
 
 
@@ -196,7 +197,7 @@ def test_predicate_accepts_the_repo_root_lane_and_the_repo_root_workspace_of_a_s
     repo = _single_branch_repo(tmp_path)
 
     assert is_single_branch_repo_root_lane(repo, MISSION, _lane(PLANNING_LANE_ID))
-    assert is_single_branch_repo_root_lane(repo, MISSION, _repo_root_workspace())
+    assert is_single_branch_repo_root_lane(repo, MISSION, _repo_root_workspace(repo))
 
 
 def test_predicate_refuses_a_code_lane_of_a_single_branch_mission(tmp_path: Path) -> None:
@@ -212,7 +213,7 @@ def test_predicate_refuses_the_planning_lane_of_a_lanes_mission(tmp_path: Path) 
     _set_topology(repo, MISSION, "lanes")
 
     assert not is_single_branch_repo_root_lane(repo, MISSION, _lane(PLANNING_LANE_ID))
-    assert not is_single_branch_repo_root_lane(repo, MISSION, _repo_root_workspace())
+    assert not is_single_branch_repo_root_lane(repo, MISSION, _repo_root_workspace(repo))
 
 
 # ---------------------------------------------------------------------------

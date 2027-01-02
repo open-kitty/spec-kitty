@@ -316,11 +316,15 @@ def _locate_mission(root: Path, mission: str) -> tuple[Path, str, Path]:
     # ADR 2026-11-06-3 Amendment 2026-12-03 (#7980, C8): an explicit ``lanes_with_coord``
     # Mission's PRIMARY partition (its meta.json: topology, coordination branch) is in the
     # checkout holding its planning branch; none refuses PLANNING_CHECKOUT_MISSING, also over
-    # a stale root copy. Every other Mission keeps the composed directory.
+    # a stale root copy. A default Mission's is in the checkout holding its Mission branch
+    # (#7909: its own worktree from create on). Every other Mission keeps the composed directory.
+    from specify_cli.missions._read_path_resolver import default_mission_topic_dir
     from specify_cli.missions.planning_branch_holder import explicit_primary_dir
 
-    explicit = explicit_primary_dir(root, primary_dir)
-    return candidate, dir_name, explicit if explicit is not None else primary_dir
+    held = explicit_primary_dir(root, primary_dir)
+    if held is None:
+        held = default_mission_topic_dir(root, primary_dir)
+    return candidate, dir_name, held if held is not None else primary_dir
 
 
 def _has_landed(primary_dir: Path) -> bool:

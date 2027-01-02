@@ -47,6 +47,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from specify_cli.context.mission_resolver import (
     AmbiguousHandleError,
     MissionNotFoundError,
+    MissionWorktreeMissingError,
     ResolvedMission,
     WalkOnceMissionResolver,
     resolve_mission,
@@ -168,20 +169,23 @@ def _resolve_handle(
     try:
         return resolve_mission(handle, repo_root)
     except MissionNotFoundError as exc:
+        missing = exc if isinstance(exc, MissionWorktreeMissingError) else None
+        code = missing.error_code if missing else "MISSION_NOT_FOUND"
+        reason = str(missing) if missing else f"No mission found for handle {exc.handle!r}."
         if json_output:
             _console.print_json(
                 json.dumps(
                     {
                         "result": "blocked",
-                        "code": "MISSION_NOT_FOUND",
-                        "blocked_reason": f"No mission found for handle {exc.handle!r}.",
+                        "code": code,
+                        "blocked_reason": reason,
                         "exit_code": 1,
                     }
                 )
             )
         else:
             _err_console.print(
-                f"[red]Error MISSION_NOT_FOUND:[/red] No mission found for handle {handle!r}. Check the mission handle or run `spec-kitty agent mission list`."
+                f"[red]Error {code}:[/red] {escape(reason)}" + ("" if missing else " Check the mission handle or run `spec-kitty agent mission list`.")
             )
         raise typer.Exit(1) from exc
     except AmbiguousHandleError as exc:

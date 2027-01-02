@@ -29,6 +29,7 @@ import pytest
 import yaml
 
 from specify_cli.status.models import Lane, StatusEvent
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests._support.mission_definition import PINNED_DEFINITIONS
 from tests._support.status_seed import seed_status_events
 
@@ -111,8 +112,8 @@ def mission(tmp_path: Path, real_events: object) -> tuple[Path, dict[str, str], 
     proc = _run(repo, env, "agent", "mission", "create", "plain", "--mission-type", _TYPE, "--json")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     slug = str(_json(proc.stdout)["mission_slug"])
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "create")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-q", "--allow-empty", "-m", "create")
     return repo, env, slug
 
 
@@ -191,7 +192,7 @@ def _refusals(repo: Path, env: dict[str, str], slug: str, code: str) -> None:
 
 def _author_work_package_files(repo: Path, slug: str) -> Path:
     """Work Package files on disk, which give a Mission no Work Packages; returns the Mission directory."""
-    mission_dir = repo / "kitty-specs" / slug
+    mission_dir = mission_dir_of(repo, slug)
     (mission_dir / "tasks").mkdir(exist_ok=True)
     (mission_dir / "tasks" / "WP01-one.md").write_text(_WP_FILE, encoding="utf-8")
     (mission_dir / "tasks.md").write_text("# Tasks\n\n## WP01 One\n\n- [ ] T001 do it\n", encoding="utf-8")

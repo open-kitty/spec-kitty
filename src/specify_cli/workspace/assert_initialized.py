@@ -15,7 +15,7 @@ file-system write to an unrelated repo.
 
 from __future__ import annotations
 
-from specify_cli.core.constants import KITTY_SPECS_DIR
+from specify_cli.core.constants import KITTY_SPECS_DIR, WORKTREES_DIR
 from pathlib import Path
 
 from .root_resolver import (
@@ -60,6 +60,10 @@ class SpecKittyNotInitialized(Exception):
         super().__init__(message)
 
 
+def _a_mission_has_its_own_worktree(root: Path) -> bool:
+    return any((root / WORKTREES_DIR).glob(f"*/{SPECS_DIRNAME}/*/meta.json"))
+
+
 def assert_initialized(root: Path | None = None, *, require_specs: bool = True) -> Path:
     """Verify that ``root`` (or its canonical resolution) is initialized.
 
@@ -75,7 +79,8 @@ def assert_initialized(root: Path | None = None, *, require_specs: bool = True) 
     A repo is considered initialized when ``<root>/.kittify/config.yaml``
     exists. Commands that operate on existing mission artifacts should
     leave ``require_specs=True`` so ``<root>/kitty-specs/`` is also
-    required. ``specify`` passes ``require_specs=False`` because mission
+    required, or a Mission's own worktree: until the first Mission lands, its
+    folder is only there (#7909). ``specify`` passes ``require_specs=False`` because mission
     creation is the code path that lazily creates ``kitty-specs/``.
 
     Args:
@@ -108,7 +113,7 @@ def assert_initialized(root: Path | None = None, *, require_specs: bool = True) 
     missing: list[Path] = []
     if not config_path.exists():
         missing.append(config_path)
-    if require_specs and not specs_dir.is_dir():
+    if require_specs and not specs_dir.is_dir() and not _a_mission_has_its_own_worktree(resolved_root):
         missing.append(specs_dir)
 
     if missing:

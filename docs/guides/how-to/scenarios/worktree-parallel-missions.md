@@ -3,7 +3,7 @@ title: Parallel Mission Development with Worktrees
 description: Develop three or more Spec Kitty missions at once using git worktrees to avoid branch-switching churn and preserve each mission's IDE state.
 doc_status: active
 kind: How-To
-updated: '2026-08-10T00:00:00Z'
+updated: '2027-01-02T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -14,6 +14,8 @@ audience:
 Develop three or more missions at once — no branch-switching churn, no lost IDE state.
 
 **At a glance:** each mission lives in its own git worktree, so three agents (or three terminals) run in parallel, `spec-kitty agent tasks status --mission <slug>` reports each mission's lanes, and `git checkout` disappears from your daily loop.
+
+A Mission created without `--topology` gets its worktree when you create it. Its real name is `.worktrees/<slug>-<id>-coord`; the examples below write `.worktrees/001-auth` for short. A Mission that settles with lanes has its code in one worktree per lane, and `spec-kitty implement WP##` names the folder. Run the Spec Kitty commands from the repository root checkout, which stays on your branch. With several Missions in progress, name the one you mean: `--mission <slug>` on the command line, or the slug after a slash command.
 
 ## The Problem Without Worktrees
 
@@ -109,11 +111,7 @@ Build user authentication with:
 
 **Result:** Creates `.worktrees/001-auth/`
 
-```bash
-# Switch to mission worktree
-cd .worktrees/001-auth
-claude  # Restart in worktree
-```
+Stay in the repository root checkout: planning, implementation and landing all start from there, and the files go to the Mission's worktree.
 
 ```text
 /spec-kitty.plan
@@ -152,11 +150,6 @@ Build product dashboard showing:
 
 **Result:** Creates `.worktrees/002-dashboard/`
 
-```bash
-cd .worktrees/002-dashboard
-claude  # Restart in worktree
-```
-
 ```text
 /spec-kitty.plan
 Use Next.js frontend, Chart.js for graphs,
@@ -193,11 +186,6 @@ Integrate payment processing with:
 ```
 
 **Result:** Creates `.worktrees/003-payment/`
-
-```bash
-cd .worktrees/003-payment
-claude  # Restart in worktree
-```
 
 ```text
 /spec-kitty.plan
@@ -292,10 +280,7 @@ code .worktrees/003-payment
 ## Merge Order: Mission Completion
 
 ### Mission A Completes First (Week 1, Friday)
-```bash
-# Terminal 1
-cd .worktrees/001-auth
-```
+In Terminal 1, in the repository root checkout (`consolidate` refuses to run inside a worktree):
 
 ```text
 /spec-kitty.accept
@@ -305,17 +290,13 @@ cd .worktrees/001-auth
 
 /spec-kitty.consolidate
 # Consolidated into local main
-# Cleaned up .worktrees/001-auth
-# Deleted branch 001-auth
+# Removed the Mission's worktree and its branch
 ```
 
 **Terminal 1 now free for new work!**
 
 ### Mission B Completes Second (Week 2, Wednesday)
-```bash
-# Terminal 2
-cd .worktrees/002-dashboard
-```
+In Terminal 2, in the repository root checkout:
 
 ```text
 /spec-kitty.accept
@@ -324,10 +305,7 @@ cd .worktrees/002-dashboard
 ```
 
 ### Mission C Completes Last (Week 2, Friday)
-```bash
-# Terminal 3
-cd .worktrees/003-payment
-```
+In Terminal 3, in the repository root checkout:
 
 ```text
 /spec-kitty.accept
@@ -430,13 +408,13 @@ cd .worktrees/002-dashboard
 
 ### Solution 1: Merge Mission A First
 ```bash
-cd .worktrees/001-auth
+# In the repository root checkout
 /spec-kitty.accept
 /spec-kitty.consolidate
 
 # Now Mission B can use it
 cd .worktrees/002-dashboard
-git pull origin main  # Get the utility
+git merge main  # Get the utility
 from utils.validation import validate_email  # Use it!
 ```
 
@@ -446,8 +424,7 @@ cd ~/ecommerce-platform
 /spec-kitty.specify
 Create shared utilities for email validation, date formatting, etc.
 
-cd .worktrees/000-shared-utils
-# Implement quickly
+# Plan and implement it, then land it from the same checkout
 /spec-kitty.accept && /spec-kitty.consolidate
 
 # Now both A and B can use
@@ -512,14 +489,11 @@ Mission C → Complete & Merge
 # List all worktrees
 git worktree list
 
-# Remove completed worktree
-git worktree remove .worktrees/001-auth
-
-# Remove branch
-git branch -d 001-auth
+# Drop a Mission you no longer want, with its worktree and branches
+spec-kitty mission close --mission 001-auth --discard
 ```
 
-**But `/spec-kitty.consolidate` does this automatically!**
+For a Mission that landed, `/spec-kitty.consolidate` has already removed them.
 
 ## Summary
 

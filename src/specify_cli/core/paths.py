@@ -12,7 +12,6 @@ from typing import Any
 from kernel.ancestor_walk import git_ceiling_dirs as _git_ceiling_dirs
 from kernel.ancestor_walk import iter_ancestors
 from kernel.errors import GuardedReadError
-from specify_cli.core.constants import KITTY_SPECS_DIR
 
 from .constants import KITTIFY_DIR, WORKTREES_DIR
 
@@ -1138,6 +1137,17 @@ def resolve_merge_retention(
     )
 
 
+def _project_mission_slugs() -> list[str]:
+    """The Mission folders an error message can offer, those in a worktree of their own included; best effort."""
+    from specify_cli.context.mission_resolver import iter_mission_folders
+
+    try:
+        root = locate_project_root()
+        return [] if root is None else [folder.name for folder in iter_mission_folders(root) if not folder.name.startswith(".")]
+    except Exception:  # noqa: BLE001 -- a listing that cannot be read must not replace the error it decorates
+        return []
+
+
 def require_explicit_feature(feature: str | None, *, command_hint: str = "") -> str:
     """Require an explicit feature slug; raise if not provided.
 
@@ -1163,34 +1173,14 @@ def require_explicit_feature(feature: str | None, *, command_hint: str = "") -> 
 
     flag = command_hint or "--mission <slug>"
 
-    # Scan for available features to include in the error message
+    slugs = _project_mission_slugs()
     available = ""
-    try:
-        root = locate_project_root()
-        if root is None:
-            raise RuntimeError("project root not found")
-        mission_specs = root / KITTY_SPECS_DIR
-        if mission_specs.is_dir():
-            slugs = sorted(d.name for d in mission_specs.iterdir() if d.is_dir() and not d.name.startswith("."))
-            if slugs:
-                listing = "\n".join(f"  - {s}" for s in slugs[:15])
-                if len(slugs) > 15:
-                    listing += f"\n  ... and {len(slugs) - 15} more"
-                available = f"\nAvailable missions:\n{listing}\n"
-    except Exception:
-        pass
-
-    example_slug = "057-canonical-context-architecture-cleanup"
-    if available:
-        # Use the first real slug as the example
-        try:
-            root = locate_project_root()
-            if root is None:
-                raise RuntimeError("project root not found")
-            first = sorted(d.name for d in (root / KITTY_SPECS_DIR).iterdir() if d.is_dir() and not d.name.startswith("."))[0]
-            example_slug = first
-        except Exception:
-            pass
+    if slugs:
+        listing = "\n".join(f"  - {slug}" for slug in slugs[:15])
+        if len(slugs) > 15:
+            listing += f"\n  ... and {len(slugs) - 15} more"
+        available = f"\nAvailable missions:\n{listing}\n"
+    example_slug = slugs[0] if slugs else "057-canonical-context-architecture-cleanup"
 
     flag_name = flag.split()[0]  # e.g., "--mission"
     msg = (

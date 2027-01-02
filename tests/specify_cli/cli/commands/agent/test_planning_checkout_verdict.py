@@ -18,6 +18,7 @@ cannot pass.
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -97,8 +98,8 @@ def test_after_settlement_both_commands_name_the_topic_branch_from_either_checko
     assert current_branch(mission.root) == _UNPROTECTED
     coord = mission.coord_mission_dir.parents[1]
 
-    on_target = _expected(current=_UNPROTECTED, target=_UNPROTECTED, expected_checkout=mission.topic)
-    assert on_target["branch_matches_target"] is False
+    # The caller stands on the target and the Mission branch is where it belongs: nothing to warn about (#7909).
+    on_target = {**_expected(current=_UNPROTECTED, target=_UNPROTECTED, expected_checkout=mission.topic), "branch_matches_target": True}
     assert _setup_plan(mission, mission.root, monkeypatch) == on_target
     assert _check_prerequisites(mission, mission.root, monkeypatch) == on_target
 
@@ -115,6 +116,12 @@ def test_explicit_topology_expects_the_target_branch(tmp_path: Path, monkeypatch
     expected = _expected(current=_UNPROTECTED, target=_UNPROTECTED, expected_checkout=_UNPROTECTED)
     assert _setup_plan(explicit, explicit.root, monkeypatch) == expected
     assert _check_prerequisites(explicit, explicit.root, monkeypatch) == expected
+
+    subprocess.run(["git", "switch", "-q", "-c", "elsewhere"], cwd=explicit.root, check=True)
+    away = _expected(current="elsewhere", target=_UNPROTECTED, expected_checkout=_UNPROTECTED)
+    assert away["branch_matches_target"] is False
+    assert _setup_plan(explicit, explicit.root, monkeypatch) == away
+    assert _check_prerequisites(explicit, explicit.root, monkeypatch) == away
 
 
 def test_protected_single_branch_mint_expects_the_minted_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

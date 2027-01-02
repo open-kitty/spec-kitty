@@ -29,6 +29,7 @@ from specify_cli.core.git_ops import run_command
 from specify_cli.core.vcs.git import git_merge_base
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.paths import MissionMetaReadError
+from specify_cli.mission_metadata import load_meta_or_empty, recorded_mid8
 from specify_cli.missions._read_path_resolver import mission_dir_aliases
 from kernel.git import GitCommandError
 from kernel.git import changed_paths as git_changed_paths
@@ -40,6 +41,7 @@ from specify_cli.git.commit_helpers import (
     SafeCommitError,
     SafeCommitRecoveryFailed,
 )
+from specify_cli.git.destructive_guard import DestructiveOpRefused
 from specify_cli.git.ref_advance import (
     RefAdvanceError,
     RefDeleteError,
@@ -1304,6 +1306,53 @@ def _keep_anchorless_coordination_triple(run: _MergeRunState) -> bool:
     return True
 
 
+def _release_own_worktree(run: _MergeRunState) -> bool:
+    """Remove the worktree a one-branch Mission landed from (#7909); ``False`` keeps its branch too.
+
+    One decision for both, as for a coordination Mission: git keeps a branch a worktree has checked
+    out, so ``--keep-worktree`` or ``--keep-branch`` keeps the pair. ``True`` also when there is
+    no such worktree.
+
+    Raises:
+        CoordMovedAfterLanding: the branch moved after the landing (the delete itself would stop at
+            "checked out in a worktree" and name no commit); it and the worktree are kept.
+        CoordinationTeardownError: the worktree holds uncommitted work or git will not remove it;
+            it and the branch are kept.
+    """
+    from specify_cli.coordination.teardown import remove_mission_worktree
+    from specify_cli.coordination.workspace import CoordinationWorkspace
+    from specify_cli.lanes.single_branch_landing import lands_from_own_worktree
+
+    worktree = lands_from_own_worktree(run.main_repo, run.lanes_manifest)
+    if worktree is None:
+        return True
+    branch = run.lanes_manifest.mission_branch
+    mid8 = recorded_mid8(load_meta_or_empty(run.target_feature_dir))
+    own = bool(mid8) and worktree.resolve() == CoordinationWorkspace.worktree_path(run.main_repo, run.mission_slug, mid8).resolve()
+    if not (run.teardown_coordination and own):
+        console.print(f"  Kept the Mission's worktree {escape(str(worktree))} and its branch {escape(branch)}")
+        return False
+    landed_tip = rollback.expected_tips(run.state).get(branch)
+    tip = _mission_branch_tip(run)
+    if landed_tip is not None and tip != landed_tip:
+        raise _tip_moved_teardown_error(branch, RefDeleteMismatchError(branch=branch, expected_sha=landed_tip, actual_sha=tip), coordination=False)
+    try:
+        remove_mission_worktree(run.main_repo, run.mission_slug, mid8)
+    except DestructiveOpRefused as refusal:
+        raise CoordinationTeardownError(
+            f"the landing is done, but the Mission's worktree {worktree} and its branch {branch!r} were kept, because the worktree "
+            f"holds files the landing does not: {', '.join(refusal.dirty_entries)}. Move the ones you want to keep out of the worktree "
+            "(a commit there would not land), remove the rest, then run `spec-kitty consolidate --resume`."
+        ) from refusal
+    except RuntimeError as failure:
+        raise CoordinationTeardownError(
+            f"the landing is done, but git did not remove the Mission's worktree {worktree}, so it and its branch {branch!r} were kept: "
+            f"{failure}. Clear the cause (a locked worktree: `git worktree unlock {shlex.quote(str(worktree))}`), then run `spec-kitty consolidate --resume`."
+        ) from failure
+    console.print(f"  Removed the Mission's worktree {escape(str(worktree))}")
+    return True
+
+
 def _cleanup_mission_branch_and_coordination(run: _MergeRunState) -> None:
     """Topology-aware mission/coordination cleanup (#3131 T008).
 
@@ -1332,13 +1381,14 @@ def _cleanup_mission_branch_and_coordination(run: _MergeRunState) -> None:
     # Read BEFORE the clear below: ``lands_mission_branch`` keys on the recorded
     # ``meta.mission_branch``, which ``_clear_landed_single_branch_mission_branch`` drops.
     landed_single_branch = lands_mission_branch(run.main_repo, run.lanes_manifest)
-    if run.delete_branch:
+    delete_branch = _release_own_worktree(run) and run.delete_branch
+    if delete_branch:
         # #8746: compare-and-swap at the tip the record holds for the branch, never at whatever it holds now, so a
         # commit made on it after the landing was verified keeps the branch (``COORD_MOVED_AFTER_LANDING``).
         _delete_mission_branch(run, rollback.expected_tips(run.state).get(run.lanes_manifest.mission_branch))
     # Landed => the branch is no longer the write target, kept or deleted.
     _clear_landed_single_branch_mission_branch(run)
-    if run.delete_branch:
+    if delete_branch:
         # issue #3086: the coordination branch is now gone from git; flatten the
         # mission's meta.json in the SAME gate so we can never delete the branch
         # yet strand the paired ``coordination_branch`` marker. A no-op here

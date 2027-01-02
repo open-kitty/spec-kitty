@@ -105,9 +105,18 @@ def _load_mission_meta(
     ``load_meta(..., on_malformed="none")`` read. Folding that redundant read into
     ONE helper is behaviour-preserving — every caller still resolves the identical
     path and the identical malformed-tolerant contract, so a malformed
-    ``meta.json`` is treated as new-topology rather than repaired here.
+    ``meta.json`` is treated as new-topology rather than repaired here. A default
+    Mission's copy is in the checkout that holds its Mission branch (FR-061).
     """
-    return load_meta(_checkout_mission_dir(repo_root, mission_slug, mid8), on_malformed="none")
+    from specify_cli.core.paths import MissionMetaReadError
+    from specify_cli.missions._read_path_resolver import default_mission_topic_dir
+
+    composed = _checkout_mission_dir(repo_root, mission_slug, mid8)
+    try:
+        held = default_mission_topic_dir(repo_root, composed)
+    except MissionMetaReadError:
+        return None
+    return load_meta(held if held is not None else composed, on_malformed="none")
 
 
 def _is_legacy_mission(repo_root: Path, mission_slug: str, mid8: str) -> bool:

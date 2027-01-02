@@ -15,6 +15,7 @@ so every Mission landed on its recorded target keeps today's behaviour.
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -171,6 +172,7 @@ def test_discard_steps_forward_the_target_to_the_persist_leg(
     """
     repo = tmp_path / "repo"
     repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
     feature_dir = _scaffold_project(repo) / "kitty-specs" / MISSION_SLUG
     meta_path = feature_dir / "meta.json"
     captured: dict[str, Any] = {}

@@ -294,7 +294,7 @@ Terms describing tool invocation and semantic safety gates during generation.
 
 | | |
 |---|---|
-| **Definition** | The canonical repository-root working copy of a project — the single checkout from which planning commands run and against which lane worktrees are created. It is distinct from a lane worktree (an isolated per-work-package checkout under `.worktrees/`). This is `primary` **Sense C**; the charter §Branch-Intent Terminology Governance decrees "repository root checkout" as the canonical term for this sense. The retired alias phrases "primary surface" and "primary checkout" describe it. |
+| **Definition** | The canonical repository-root working copy of a project — the single checkout from which planning commands run and against which worktrees are created. It is distinct from a Mission's own worktree, where a Mission created without `--topology` keeps its files, and from a lane worktree (both under `.worktrees/`). This is `primary` **Sense C**; the charter §Branch-Intent Terminology Governance decrees "repository root checkout" as the canonical term for this sense. The retired alias phrases "primary surface" and "primary checkout" describe it. |
 | **Context** | Execution |
 | **Status** | canonical |
 | **Applicable to** | `3.x` |

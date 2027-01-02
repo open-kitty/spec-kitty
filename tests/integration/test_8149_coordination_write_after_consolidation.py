@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests.integration.test_6715_consolidate_lane_evidence import (
     _BANNER,
     _CLI,
@@ -66,7 +67,7 @@ def _setup(tmp_path: Path, *, topology: str | None = "lanes_with_coord") -> _Mis
         check=True,
     )
     slug = json.loads(created.stdout)["mission_slug"]
-    fd = repo / "kitty-specs" / slug
+    fd = mission_dir_of(repo, slug)
     (fd / "spec.md").write_text("# Spec\n\n## Requirements\n\n- **FR-001**: things work.\n- **FR-002**: proven after merge.\n", encoding="utf-8")
     (fd / "plan.md").write_text("# Plan\n\nModules.\n", encoding="utf-8")
     (fd / "tasks").mkdir(exist_ok=True)
@@ -75,13 +76,13 @@ def _setup(tmp_path: Path, *, topology: str | None = "lanes_with_coord") -> _Mis
         encoding="utf-8",
     )
     (fd / "tasks" / "WP01-m1.md").write_text(_wp_file("WP01", "T1", "src/m1/**").replace("[FR-001]", "[FR-001, FR-002]"), encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "planning")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-qm", "planning")
     mission = _Mission(repo, env, slug, fd)
     _sk(mission, "agent", "mission", "finalize-tasks", "--mission", slug, "--json", check=True)
     (tmp_path / "analysis.md").write_text("# Analysis\n\nNo blocking findings.\n", encoding="utf-8")
     _sk(mission, "agent", "mission", "record-analysis", "--mission", slug, "--input-file", str(tmp_path / "analysis.md"))
-    _commit_specs(repo)
+    _commit_specs(checkout_of(repo, slug))
     return mission
 
 
@@ -93,7 +94,7 @@ def _consolidate(mission: _Mission, *, keep: bool) -> None:
         *("--actor", "operator", "--evidence", "qa"),
         check=True,
     )
-    _commit_specs(mission.repo)
+    _commit_specs(checkout_of(mission.repo, mission.slug))
     retention = ("--keep-branch", "--keep-worktree") if keep else ()
     consolidated = _sk(mission, "consolidate", "--mission", mission.slug, *retention)
     output = consolidated.stdout + consolidated.stderr
@@ -226,7 +227,7 @@ def _setup_default_on_protected_main(tmp_path: Path) -> _Mission:
         check=True,
     )
     slug = json.loads(created.stdout)["mission_slug"]
-    fd = repo / "kitty-specs" / slug
+    fd = mission_dir_of(repo, slug)
     (fd / "spec.md").write_text("# Spec\n\n## Requirements\n\n- **FR-001**: things work.\n- **FR-002**: proven in production.\n", encoding="utf-8")
     (fd / "plan.md").write_text("# Plan\n\nModules.\n", encoding="utf-8")
     (fd / "tasks").mkdir(exist_ok=True)
@@ -235,13 +236,13 @@ def _setup_default_on_protected_main(tmp_path: Path) -> _Mission:
         encoding="utf-8",
     )
     (fd / "tasks" / "WP01-m1.md").write_text(_wp_file("WP01", "T1", "src/m1/**").replace("[FR-001]", "[FR-001, FR-002]"), encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "planning")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-qm", "planning")
     mission = _Mission(repo, env, slug, fd)
     _sk(mission, "agent", "mission", "finalize-tasks", "--mission", slug, "--json", check=True)
     (tmp_path / "analysis.md").write_text("# Analysis\n\nNo blocking findings.\n", encoding="utf-8")
     _sk(mission, "agent", "mission", "record-analysis", "--mission", slug, "--input-file", str(tmp_path / "analysis.md"))
-    _commit_specs(repo)
+    _commit_specs(checkout_of(repo, slug))
     return mission
 
 
@@ -263,7 +264,7 @@ def test_default_journey_on_protected_main_records_the_later_verdict_on_a_topic_
     )
     deferred = _verdict(mission, "deferred", "--reason", "needs production data", "--follow-up", "#8149")
     assert deferred["_rc"] == 0, deferred
-    _commit_specs(mission.repo)
+    _commit_specs(checkout_of(mission.repo, mission.slug))
     consolidated = _sk(mission, "consolidate", "--mission", mission.slug)
     assert consolidated.returncode == 0 and _BANNER in consolidated.stdout + consolidated.stderr, (consolidated.stdout + consolidated.stderr)[-3000:]
     assert _git(mission.repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
@@ -350,6 +351,10 @@ def test_a_landed_default_mission_is_never_sent_to_its_retained_mission_branch(t
     assert f"git switch {retained}" not in out, out
     assert f"`git switch -c <topic> {_TARGET}`" in out, out
     assert _heads(mission) == before
+
+    refused = _verdict(mission, "pass")
+    assert refused["_rc"] != 0, refused
+    assert _heads(mission) == before, "the Mission worktree kept after the landing receives no record"
 
     _git(mission.repo, "switch", "-q", "-c", "verdict/fr-002", _TARGET)  # the printed remedy
     retried = _sk(mission, "agent", "status", "emit", "WP01", "--to", "planned", "--actor", "operator", "--force", "--reason", "r", "--mission", mission.slug)

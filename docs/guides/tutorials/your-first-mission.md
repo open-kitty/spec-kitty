@@ -56,7 +56,7 @@ no indication of which one you are working in.
 Confirm what you already have:
 
 ```bash
-ls kitty-specs
+ls .worktrees/*-coord/kitty-specs
 ```
 
 One directory is what you want. Its specification must also be populated and
@@ -74,8 +74,9 @@ Answer the discovery interview until it completes. This runs inside your agent's
 
 Expected results:
 
-- One new mission directory under `kitty-specs/`, named `<slug>-<id>` — for
-  example `task-list-01M20JM4`. The trailing token is the mission's own
+- One new mission directory, named `<slug>-<id>` — for example
+  `task-list-01M20JM4` — under `kitty-specs/` in the mission's own worktree,
+  `.worktrees/<slug>-<id>-coord`. The trailing token is the mission's own
   identifier, so yours will differ.
 - `spec.md` inside it
 
@@ -90,19 +91,21 @@ the plain-prose flow above, and the discovery interview still runs. See
 
 ## Step 2: Create the Technical Plan
 
-Stay in the repository root checkout, on the mission's branch. Creating the mission
-checked out `kitty/mission-<slug>-<id>`; planning is committed there, and the branch you
-were on before (`main` in Getting Started) is where the work lands at the end.
+Stay in the repository root checkout, on the branch you were on (`main` in Getting
+Started): the work lands there at the end. The mission's files are in its own worktree,
+`.worktrees/<slug>-<id>-coord`, on the branch `kitty/mission-<slug>-<id>`, and planning is
+committed there.
 
 In your terminal, capture the exact directory name from Getting Started. The
-commands below use this handle throughout; repeat this assignment if you open a
+commands below use this handle throughout; repeat these lines if you open a
 new terminal:
 
 ```bash
-ls kitty-specs
+ls .worktrees/*-coord/kitty-specs
 printf 'Paste your mission directory name: '
 read -r MISSION
-test -f "kitty-specs/$MISSION/spec.md"
+MISSION_CHECKOUT=".worktrees/$MISSION-coord"
+test -f "$MISSION_CHECKOUT/kitty-specs/$MISSION/spec.md"
 ```
 
 Finish the specification with your agent before planning: it must contain real
@@ -110,11 +113,11 @@ Functional Requirements and be committed. Mission creation commits the generated
 metadata and task scaffold, but leaves the initial `spec.md` uncommitted for your
 agent to populate. The agent's `specify` workflow uses `spec-kitty spec-commit`
 after authoring and reviewing the specification. If you edited the spec yourself,
-commit it from the same planning branch:
+commit it with:
 
 ```bash
 spec-kitty spec-commit --mission "$MISSION" --message "Add task list specification" \
-  "kitty-specs/$MISSION/spec.md"
+  "$MISSION_CHECKOUT/kitty-specs/$MISSION/spec.md"
 ```
 
 An unedited scaffold or an uncommitted specification blocks planning. Complete
@@ -130,8 +133,8 @@ Answer the planning questions and confirm the Engineering Alignment summary.
 
 Expected results:
 
-- `kitty-specs/$MISSION/plan.md`
-- Updated planning artifacts in the repository root checkout
+- `kitty-specs/$MISSION/plan.md`, in the mission's worktree
+- The other planning files there too; the repository root checkout is unchanged
 
 ## Step 3: Generate Work Packages
 
@@ -281,7 +284,7 @@ For the retrospective record's fields, see the
 
 ## Troubleshooting
 
-- **"Planning created a worktree"**: Planning stays in the repository root checkout. If you see an unexpected planning worktree, bring the project to your installed release with `spec-kitty upgrade`.
+- **"Creating the mission made a worktree"**: expected. The mission is planned in `.worktrees/<slug>-<id>-coord`, so your own checkout stays as it is. `spec-kitty consolidate` removes that worktree after the mission lands.
 - **"I want to plan from here but not land on `main`"**: A mission lands on the branch you were on when you created it. Check out that branch before you run `specify`. See [How to Keep Main Clean](../how-to/missions/keep-main-clean.md).
 - **"WP has dependencies"**: Keep following the `spec-kitty next` decisions; the runtime will only issue implementation work when its dependencies are satisfied.
 

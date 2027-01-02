@@ -85,7 +85,7 @@ def _dirty_paths_with_prefix(status: Iterable[StatusEntry], prefix: str) -> list
 
 
 def _primary_dirty_paths(repo_root: Path, mission_slug: str) -> list[str]:
-    """Return tracked-but-uncommitted spec/meta artifacts in the PRIMARY checkout.
+    """Return tracked-but-uncommitted spec/meta artifacts in *repo_root*, the checkout of the PRIMARY partition.
 
     Also returns the current mission's dirty decision-ledger files -- including
     an UNTRACKED new ``DM-*.md`` the tracked-only scan skips -- because accept is
@@ -245,14 +245,15 @@ def _residual_commit_files(
     repo_root: Path,
     mission_slug: str,
     *,
+    primary_root: Path,
     primary_dirty: list[str],
     coord_dirty: list[str],
     owned: OwnedCheckout | None,
 ) -> tuple[Path, ...]:
     """Build the ONE absolute-path batch both residual legs feed to the router.
 
-    WP16 (FR-005, research D9): primary-checkout dirt resolves against
-    ``repo_root`` (where it physically lives); coordination-worktree dirt
+    WP16 (FR-005, research D9): primary-partition dirt resolves against
+    *primary_root* (where it physically lives: the root checkout, or the Mission's own worktree, #7909); coordination-worktree dirt
     resolves against the COORDINATION worktree root (``_coord_worktree_root``),
     never joined onto ``repo_root`` -- that join (the retired L427 bug) handed
     the router non-existent root-relative paths for files that only exist in
@@ -264,7 +265,7 @@ def _residual_commit_files(
     overwrite risk, by construction (binding correction
     ``plan.design.owning-copy-flip-allocation``).
     """
-    files: tuple[Path, ...] = tuple(repo_root / path for path in primary_dirty)
+    files: tuple[Path, ...] = tuple(primary_root / path for path in primary_dirty)
     if not coord_dirty:
         return files
     coord_worktree_root = _coord_worktree_root(repo_root, mission_slug, owned=owned)
@@ -358,9 +359,12 @@ def _run_residual_acceptance_commit(
     """
     from specify_cli.acceptance import accept_primary_ref, accept_record_dir
     from specify_cli.coordination.commit_router import commit_for_mission
+    from specify_cli.coordination.planning_commit import primary_partition_checkout
     from specify_cli.git.protection_policy import ProtectionPolicy
 
-    primary_dirty = _primary_dirty_paths(repo_root, mission_slug)
+    own_checkout = primary_partition_checkout(repo_root, mission_slug) if owned is None else None
+    primary_root = own_checkout or repo_root
+    primary_dirty = _primary_dirty_paths(primary_root, mission_slug)
     coord_dirty = _coord_dirty_paths(repo_root, mission_slug, owned=owned)
     # #7091: an unclassified coordination-worktree copy is not handed to the
     # router: its normal PRIMARY fallback would make safe_commit refuse the
@@ -374,7 +378,7 @@ def _run_residual_acceptance_commit(
     if not primary_dirty and not coord_dirty:
         return None
 
-    files = _residual_commit_files(repo_root, mission_slug, primary_dirty=primary_dirty, coord_dirty=coord_dirty, owned=owned)
+    files = _residual_commit_files(repo_root, mission_slug, primary_root=primary_root, primary_dirty=primary_dirty, coord_dirty=coord_dirty, owned=owned)
     policy = ProtectionPolicy.resolve(repo_root)
     primary_ref = accept_primary_ref(accept_record_dir(repo_root, mission_slug, owned=owned), policy)
     result = commit_for_mission(

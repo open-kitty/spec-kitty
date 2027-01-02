@@ -1073,7 +1073,7 @@ def _render_stale_status(stale_result: StaleCheckResult | None) -> str | None:
         return None
 
     if stale_result.stale.status == "not_applicable" and stale_result.stale.reason == "planning_artifact_repo_root_shared_workspace":
-        return "stale: n/a (repo-root planning work)"
+        return "stale: n/a (shared checkout)"
 
     if getattr(stale_result, "error", None):
         return "stale: unavailable"

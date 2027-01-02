@@ -1,0 +1,209 @@
+{
+  "mission_slug": "mission-work-leaves-root-checkout-01MBANT1",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Create leaves the root checkout's branch, commit, index and files alone",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_create.py::test_create_leaves_a_checkout_with_work_in_progress_exactly_as_it_was",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:05:51.307124+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "The Mission's branch and files are in its own worktree",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_create.py::test_the_commands_say_where_the_mission_is_and_that_its_branch_is_right",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:05:52.192917+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "A failed create leaves nothing and can be repeated",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_create.py::test_a_create_that_fails_part_way_leaves_nothing_and_can_be_repeated",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:05:53.066863+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "--topology single_branch works in the user's checkout",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_create.py::test_explicit_single_branch_works_in_the_users_checkout",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:05:53.944917+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "The answer names the checkout, branch and folder",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_create.py::test_the_printed_result_says_the_checkout_stays_put",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:05:54.809122+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "The branch verdict is that of the Mission's checkout",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_create.py::test_the_commands_say_where_the_mission_is_and_that_its_branch_is_right",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:05:55.681954+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "A small Mission is finalized in its worktree",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_finalize.py::test_a_small_mission_settles_in_its_worktree",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:05:56.549726+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "A large Mission settles without moving the root checkout",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_finalize.py::test_a_large_mission_settles_with_its_worktree_as_the_coordination_worktree",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:05:57.431656+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Undo keeps the worktree and its files",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_finalize.py::test_a_finalize_that_fails_after_the_settlement_keeps_the_worktree",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:05:58.310269+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Work packages run in the Mission's checkout",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_work_packages.py::test_a_work_package_is_implemented_and_reviewed_in_the_missions_worktree",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:05:59.174705+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "A second writer in that checkout is refused",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_work_packages.py::test_a_copy_of_the_mission_on_the_users_branch_does_not_hide_its_writer",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:06:00.052986+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "The target branch comes from the Mission's record",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_work_packages.py::test_a_work_package_is_implemented_and_reviewed_in_the_missions_worktree",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:06:00.927623+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Accept judges the Mission's checkout",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_landing.py::test_accept_judges_the_missions_checkout_not_the_users",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:06:01.812440+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Consolidate refuses on uncommitted work before a branch moves",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_landing.py::test_uncommitted_work_in_the_worktree_stops_the_landing",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:06:02.684056+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "The landing is recorded and cleaned up",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_landing.py::test_landing_records_on_the_target_and_removes_worktree_and_branch",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:06:03.554081+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Discard names uncommitted files first",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_landing.py::test_discard_names_uncommitted_files_then_removes_worktree_and_branch",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:06:04.428750+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "A missing worktree is refused with the restoring command",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_work_packages.py::test_without_its_worktree_every_command_names_the_restoring_one",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:06:05.313510+00:00",
+      "notes": "Passed on the final commit."
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "A duplicate slug is refused",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_mission_worktree_create.py::test_the_same_name_is_refused_while_the_first_mission_is_in_its_worktree",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:06:06.195831+00:00",
+      "notes": "While the worktree exists. After it was deleted by hand the same slug is accepted (named in the pull request)."
+    },
+    {
+      "criterion_id": "FR-019",
+      "description": "4.0.0 Missions keep working in the root checkout",
+      "proof_type": "automated_test",
+      "evidence": "tests/specify_cli/cli/commands/agent/test_finalize_topology_settlement.py",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:06:07.068462+00:00",
+      "notes": "The reviewer also took a small and a large 4.0.0-layout Mission to the landing by hand."
+    },
+    {
+      "criterion_id": "FR-020",
+      "description": "ADR amendment and guidance",
+      "proof_type": "automated_test",
+      "evidence": "docs/adr/4.x/2026-11-06-3-topology-is-settled-once-at-first-finalize.md",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2027-01-02T13:06:07.942473+00:00",
+      "notes": "Docs gates and tests/docs passed; two review rounds."
+    }
+  ],
+  "negative_invariants": []
+}

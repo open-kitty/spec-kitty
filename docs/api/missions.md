@@ -180,9 +180,10 @@ record (Architect ruling of 23 December 2026):
    (`accept_commit`) in `meta.json`.
 3. **Landed as accepted.** `spec-kitty consolidate --mission <slug>` merges the Mission branch
    into its target and stamps `merged_at` / `merged_commit`. The target moves by
-   compare-and-swap, and the repository root checkout returns to the target, unless the target is
-   checked out in another worktree: then the root checkout stays on the Mission branch, and
-   `consolidate` says so. It refuses, changing nothing:
+   compare-and-swap. The Mission's branch and its own worktree are kept, and `consolidate` prints
+   the `git worktree remove` command for when you no longer need them. Where the repository root
+   checkout is on the Mission branch, it returns to the target, unless another worktree holds the
+   target: then it stays, and `consolidate` says so. It refuses, changing nothing:
 
    | Code | When |
    |---|---|
@@ -193,7 +194,7 @@ record (Architect ruling of 23 December 2026):
    | `LANDING_CONFLICT` | the Mission branch does not merge cleanly into the target; the message names the conflicting paths |
    | `ALREADY_LANDED` | the target or the Mission branch records the landing (`merged_at`), or the target already holds the Mission branch |
    | `LANDING_NOTHING_TO_LAND` | the target is the Mission branch itself |
-   | `LANDING_CHECKOUT_DIRTY` | the repository root checkout is on the Mission branch with uncommitted changes, also in a dry run |
+   | `LANDING_CHECKOUT_DIRTY` | the Mission's own worktree has uncommitted changes, or the repository root checkout is on the Mission branch and has them; also in a dry run |
    | `MISSION_META_UNREADABLE` | the Mission's `meta.json` cannot be read on the Mission branch: it is missing (as when that branch does not exist), empty or malformed |
    | `LANDING_BRANCH_MISSING` | the target has no local branch (it exists only on `origin`, say) |
    | `LANDING_REFUSED` | the target could not be moved (it moved meanwhile, or a checkout of it is dirty) |
@@ -201,9 +202,7 @@ record (Architect ruling of 23 December 2026):
 
    If the target moved but a checkout of it could not be brought up to date, `consolidate`
    reports `LANDING_CHECKOUT_NOT_RESYNCED`: the landing is in place, and the message says so.
-   `consolidate --dry-run --json` checks every condition and changes nothing, except whether a
-   checkout of the target elsewhere is dirty, which only the landing itself finds
-   (`LANDING_REFUSED`). The Mission branch is kept.
+   `consolidate --dry-run --json` checks every condition and changes nothing.
 
    `accept_commit` is read from the Mission's own `meta.json`, which the Mission branch carries.
    Someone who can commit to that branch can therefore also rewrite the acceptance it records;

@@ -704,6 +704,9 @@ def _resolve_finalize_context(
     from mission_runtime import placement_seam
     from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle
 
+    if owned is None:
+        _require_mission_branch_checked_out(repo_root, mission_slug)
+
     # WP05/FR-005: _resolve_mission_slug may return a raw operator-supplied
     # handle (the raw_handle fast-path in _resolve_mission_dir_name_primary_anchored
     # at line 258). The seam folds every handle form to the composed primary
@@ -731,6 +734,18 @@ def _resolve_finalize_context(
         primary_dir=primary_dir,
         planning_dir=primary_dir,
     )
+
+
+def _require_mission_branch_checked_out(repo_root: Path, mission_slug: str) -> None:
+    """Refuse ``PLANNING_CHECKOUT_MISSING``, with the restoring command, before a missing ``meta.json`` is read as a missing Mission (#7909)."""
+    from mission_runtime import PlanningWriteRefUnavailable, planning_write_ref
+    from specify_cli.coordination.planning_commit import planning_lane_target
+
+    try:
+        if planning_write_ref(repo_root, mission_slug, "").on_mission_branch:
+            planning_lane_target(repo_root, mission_slug, "")
+    except PlanningWriteRefUnavailable:
+        return  # the phases below read the same metadata and name the fault
 
 
 def _require_refresh_pin_decision(
@@ -1126,7 +1141,8 @@ def _run_finalize_ownership_gates(
     wp_frontmatters, wp_bodies = _gather_validation_frontmatter(gates.wp_files, state)
     ownership_source = FinalizeFrontmatterSource(wp_files=list(gates.wp_files), inmemory=state.inmemory_frontmatter)
     wp_manifests = resolve_wp_manifests(ownership_source)
-    _validate_ownership_manifests(wp_manifests, wp_frontmatters, ctx.repo_root, state, json_output=json_output)
+    # owned_files name files of the checkout the work is done in, which is where the Mission's folder is.
+    _validate_ownership_manifests(wp_manifests, wp_frontmatters, ctx.planning_dir.parent.parent, state, json_output=json_output)
     (
         eligibility,
         lane_wp_manifests,

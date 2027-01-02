@@ -35,6 +35,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests._support.in_process_cli import run_cli
 from tests._support.mission_definition import write_definition
 from tests._support.progression import events_taken, progression_rows
@@ -148,7 +149,7 @@ class _Mission:
         return _json(proc.stdout)
 
     def produce(self, name: str) -> None:
-        (self.repo / "kitty-specs" / self.slug / name).write_text(f"# {name}\n\nWritten by the performer of the step.\n", encoding="utf-8")
+        (mission_dir_of(self.repo, self.slug) / name).write_text(f"# {name}\n\nWritten by the performer of the step.\n", encoding="utf-8")
 
     def journal(self) -> list[dict[str, Any]]:
         (run_dir,) = (self.repo / ".kittify" / "runtime" / "runs").iterdir()
@@ -182,8 +183,8 @@ def _create(tmp_path: Path, type_id: str = _TYPE, definition: str = _DEFINITION,
     proc = _run(repo, env, "agent", "mission", "create", "evidence", "--mission-type", type_id, "--json")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     slug = _json(proc.stdout)["mission_slug"]
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "create")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-q", "--allow-empty", "-m", "create")
     return _Mission(repo, env, slug)
 
 
@@ -291,7 +292,7 @@ def test_steps_named_gathering_and_output_need_no_hand_written_events(tmp_path: 
     held = mission.advance()
     assert held["step_id"] == "gathering"
     assert held["guard_failures"] == ["Required artifact missing: research/source-register.csv"]
-    (mission.repo / "kitty-specs" / mission.slug / "research").mkdir(exist_ok=True)
+    (mission_dir_of(mission.repo, mission.slug) / "research").mkdir(exist_ok=True)
     mission.produce("research/source-register.csv")
     assert mission.advance()["step_id"] == "assess-sources"
     assert mission.advance("sufficient")["step_id"] == "output"
@@ -320,7 +321,8 @@ def _commit_all(repo: Path, message: str) -> None:
 
 def _clone(mission: _Mission, target: Path) -> _Mission:
     """A second checkout of the Mission on the same Events services, with no run of its own."""
-    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
+    held = checkout_of(mission.repo, mission.slug)
+    branch = subprocess.run(["git", "branch", "--show-current"], cwd=held, capture_output=True, text=True, check=True).stdout.strip()
     _git(mission.repo, "clone", "-q", "--branch", branch, str(mission.repo), str(target))
     for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
         _git(target, *args)
@@ -331,7 +333,7 @@ def _clone(mission: _Mission, target: Path) -> _Mission:
 def _at_assess(mission: _Mission) -> None:
     assert mission.advance()["step_id"] == "collect"
     mission.produce("register.md")
-    _commit_all(mission.repo, "register")
+    _commit_all(checkout_of(mission.repo, mission.slug), "register")
     assert mission.advance()["step_id"] == "assess"
 
 
@@ -441,7 +443,7 @@ def test_a_report_the_mission_has_moved_past_is_refused_and_leaves_the_record_so
     """
     assert mission.advance()["step_id"] == "collect"
     mission.produce("register.md")
-    _commit_all(mission.repo, "register")
+    _commit_all(checkout_of(mission.repo, mission.slug), "register")
     peer = _clone(mission, tmp_path / "peer")
     peer.env = dict(mission.env)  # the peer reaches the service directly
     reached: list[Any] = []
@@ -493,7 +495,7 @@ def test_a_checkout_whose_cache_is_behind_the_record_follows_the_record(mission:
     for the step it last handed out is refused, not taken for the step the Mission stands at."""
     assert mission.advance()["step_id"] == "collect"
     mission.produce("register.md")
-    _commit_all(mission.repo, "register")
+    _commit_all(checkout_of(mission.repo, mission.slug), "register")
     peer = _clone(mission, tmp_path / "peer")
     assert peer.advance()["step_id"] == "assess"
     assert peer.advance("sufficient")["step_id"] == "write-up"

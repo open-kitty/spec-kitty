@@ -156,8 +156,18 @@ class RemoteUnreachable(GitCommandError):
 
 
 def _config_value(cwd: Path, key: str) -> str | None:
-    """Read one git config key; ``None`` when unset (exit 1)."""
-    result = run_git(cwd, "config", "--get", key, check=False)
+    """Read one git config key; ``None`` when unset (exit 1).
+
+    Inside a git read cache scope the key is read once per checkout and state of the
+    repository config, as :func:`configured_remotes` is. A failed read is asked again.
+    """
+    result = cached_git_read(
+        cwd,
+        ("config", key),
+        lambda: run_git(cwd, "config", "--get", key, check=False),
+        depends=Depends(head=True, config=True),
+        store_if=lambda answer: answer.returncode in (0, 1),
+    )
     if result.returncode != 0:
         return None
     return result.stdout.decode("utf-8", "replace").strip() or None

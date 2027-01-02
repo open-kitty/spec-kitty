@@ -28,7 +28,7 @@ In your agent:
 /spec-kitty.specify <description>
 ```
 
-Run it from the repository root checkout. Planning artifacts are created in `kitty-specs/` on the mission's target branch, and no worktrees are created during specify. If you do not pass `--target-branch`, Spec Kitty uses the current branch.
+Run it from the repository root checkout. The Mission gets a branch and a worktree of its own, `.worktrees/<slug>-<id>-coord`, and its planning files are created in `kitty-specs/` there. Your checkout stays on its branch, with its uncommitted changes. The Mission lands on the current branch, unless you pass `--target-branch`.
 
 When you run the direct CLI form (`spec-kitty specify --mission-type <id> <description>`, where `<id>` is one of the Mission Types the project supplies, listed by `spec-kitty mission-type list`; Spec Kitty chooses none for you), it creates the mission scaffold and marks the result as scaffold-only. Fill `spec.md` with the complete specification before running `spec-kitty plan --mission <mission>`.
 
@@ -38,9 +38,11 @@ After the command, the CLI interviews you for missing details. You must answer e
 
 ## What Gets Created
 
-- `kitty-specs/###-feature/spec.md`
-- `kitty-specs/###-feature/meta.json`
-- `kitty-specs/###-feature/checklists/requirements.md`
+In the Mission's worktree:
+
+- `kitty-specs/<mission>/spec.md`
+- `kitty-specs/<mission>/meta.json`
+- `kitty-specs/<mission>/checklists/requirements.md`
 
 ## Example
 
@@ -48,12 +50,12 @@ After the command, the CLI interviews you for missing details. You must answer e
 /spec-kitty.specify Build a photo organizer that groups albums by date and supports drag-and-drop reordering.
 ```
 
-During discovery, answer follow-up questions (roles, constraints, success criteria). Once complete, write the specification content to `kitty-specs/<feature>/spec.md` on the mission's target branch.
+During discovery, answer follow-up questions (roles, constraints, success criteria). Once complete, write the specification content to `kitty-specs/<mission>/spec.md` in the Mission's worktree.
 
 ## Troubleshooting
 
 - **Stuck on discovery**: Answer the remaining interview questions. The spec will not be created until the interview is complete.
-- **Wrong directory**: Run from the repository root checkout, not from a worktree. To keep a Mission in a linked worktree, create it with `spec-kitty agent mission create --owned-checkout <path>`.
+- **Wrong directory**: Run from the repository root checkout, not from a worktree. To keep a Mission in a linked worktree you made yourself, create it with `spec-kitty agent mission create --owned-checkout <path>`.
 - **Wrong landing branch**: Check `spec-kitty agent mission branch-context --json` before creating the mission, or pass `--target-branch <branch>` explicitly.
 - **Need to revise the spec**: Re-run `/spec-kitty.specify` with the updated description and follow the interview again.
 

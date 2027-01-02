@@ -121,7 +121,7 @@ def test_a_folder_no_repository_holds_is_placed_without_a_ref_probe(tmp_path: Pa
 def test_a_short_handle_is_matched_off_the_refs_when_the_root_holds_no_directory(tmp_path: Path, handle: str) -> None:
     """Nothing in the root checkout names the Mission: the handle must still find it on the ref that records it."""
     repo = _repo(tmp_path)
-    _commit_meta_on_mission_branch(repo, {**_settled_default_meta(), "topology": "single_branch", "coordination_branch": None})
+    _commit_meta_on_mission_branch(repo, {**_settled_default_meta(), "topology": "single_branch", "coordination_branch": None, "create_return_branch": _TARGET})
     (repo / "kitty-specs" / _SLUG / "spec.md").unlink()
     (repo / "kitty-specs" / _SLUG).rmdir()
 
@@ -284,7 +284,7 @@ _LANDED_AT = "2026-12-01T00:00:00+00:00"
 
 
 def _unlanded_single_branch_meta() -> dict[str, object]:
-    meta = {**_settled_default_meta(), "topology": "single_branch"}
+    meta = {**_settled_default_meta(), "topology": "single_branch", "create_return_branch": _TARGET}
     del meta["coordination_branch"]
     return meta
 

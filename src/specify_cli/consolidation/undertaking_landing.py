@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -281,7 +282,7 @@ def land_undertaking(repo_root: Path, mission_slug: str, target_branch: str, *, 
     hold; nothing is changed then. ``dry_run`` checks every condition and changes
     nothing.
     """
-    from specify_cli.git.ref_advance import RefAdvanceDirtyWorktreeError, RefAdvanceError, RefResyncError, advance_branch_ref
+    from specify_cli.git.ref_advance import RefAdvanceDirtyWorktreeError, RefAdvanceError, RefResyncError, advance_branch_ref, refuse_unready_checkouts
 
     head = _git(repo_root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     local_meta = load_meta_strict(_mission_dir(repo_root, mission_slug))
@@ -306,11 +307,22 @@ def land_undertaking(repo_root: Path, mission_slug: str, target_branch: str, *, 
     _check_merged_content_is_accepted(repo_root, mission_slug, accept_commit, tree, target_branch)
     merge = _merge_commit(repo_root, tree, target_tip, mission_tip, f"Land {mission_slug} ({mission_branch}, accepted at {accept_commit[:12]})")
     # Asked before the dry run answers, so a dry run that passes is a landing that proceeds.
+    worktree = _own_worktree(repo_root, mission_branch)
+    if worktree is not None and _has_tracked_changes(worktree):
+        raise UndertakingLandingRefused(
+            "LANDING_CHECKOUT_DIRTY",
+            f"the Mission's worktree {worktree} has uncommitted changes, which the landing would leave out; "
+            "commit or discard them, then land again. Nothing was changed.",
+        )
     if head == mission_branch and _has_tracked_changes(repo_root):
         raise UndertakingLandingRefused(
             "LANDING_CHECKOUT_DIRTY",
             f"the repository root checkout (on {mission_branch!r}) has uncommitted changes; commit or stash them, then land again. Nothing was changed.",
         )
+    try:
+        refuse_unready_checkouts(repo_root, target_branch, merge, old_sha=target_tip)
+    except (RefAdvanceError, RefAdvanceDirtyWorktreeError) as exc:
+        raise _target_not_moved(target_branch, exc) from exc
     if dry_run:
         report.notes.append("dry run: every landing condition holds; nothing was changed")
         return report
@@ -326,8 +338,10 @@ def land_undertaking(repo_root: Path, mission_slug: str, target_branch: str, *, 
             f"{target_branch!r} now holds the landing ({stamped[:12]}), but a checkout of it could not be brought up to date: {exc}",
         ) from exc
     except (RefAdvanceError, RefAdvanceDirtyWorktreeError) as exc:
-        raise UndertakingLandingRefused("LANDING_REFUSED", f"{target_branch!r} was not moved: {exc}. Nothing was changed.") from exc
+        raise _target_not_moved(target_branch, exc) from exc
     notes = [f"{target_branch} now at {stamped[:12]} (merge {merge[:12]}); {mission_branch} is kept"]
+    if worktree is not None:
+        notes.append(f"the Mission's worktree {worktree} is kept with its branch; when you no longer need it: git worktree remove {shlex.quote(str(worktree))}")
     if head == mission_branch:
         switched = _git(repo_root, "checkout", "-q", target_branch)
         if switched.returncode != 0:
@@ -340,6 +354,21 @@ def land_undertaking(repo_root: Path, mission_slug: str, target_branch: str, *, 
         landed_commit=stamped,
         notes=notes,
     )
+
+
+def _target_not_moved(target_branch: str, cause: Exception) -> UndertakingLandingRefused:
+    return UndertakingLandingRefused("LANDING_REFUSED", f"{target_branch!r} was not moved: {cause}. Nothing was changed.")
+
+
+def _own_worktree(repo_root: Path, mission_branch: str) -> Path | None:
+    """The Mission's own worktree (#7909), or ``None`` when the repository root checkout holds its branch."""
+    from specify_cli.git.ref_advance import RefAdvanceError
+    from specify_cli.lanes.single_branch_landing import mission_worktree_holding
+
+    try:
+        return mission_worktree_holding(repo_root, mission_branch)
+    except RefAdvanceError as exc:
+        raise UndertakingLandingRefused("LANDING_FAILED", f"the worktrees could not be listed: {exc}") from exc
 
 
 def _has_tracked_changes(repo_root: Path) -> bool:

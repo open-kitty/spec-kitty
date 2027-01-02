@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests._support.mission_layout import mission_dir_of, move_to_root
 from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import supply_mission_types
 from tests._support.served_rows import serve_mission_created_to_cli
@@ -67,6 +68,8 @@ def _create(tmp_path: Path, run_cli: RunCli, *, target: str, topology: str | Non
     created = json.loads(_ok(run_cli(repo, "agent", "mission", "create", "--mission-type", "software-dev", "probe", *explicit, "--json")).stdout)
     mission = DefaultMission(repo=repo, slug=str(created["mission_slug"]), mission_branch=str(created.get("mission_branch") or target), target=target)
     assert created["topology_source"] == ("explicit" if topology else "default")
+    if topology is None:
+        move_to_root(repo, mission.slug)  # these tests switch the repository root checkout away from the Mission branch
     assert _git(repo, "branch", "--show-current") == mission.mission_branch
     (repo / mission.spec).write_text(_SPEC, encoding="utf-8")
     return mission
@@ -210,7 +213,7 @@ def test_setup_plan_refuses_before_it_writes(tmp_path: Path, run_cli: RunCli) ->
     """Issue row 2: ``setup-plan`` scaffolded ``plan.md`` and a second event log on the target."""
     mission = _create(tmp_path, run_cli, target="develop")
     _git(mission.repo, "switch", "-q", mission.target)
-    mission_dir = mission.repo / "kitty-specs" / mission.slug
+    mission_dir = mission_dir_of(mission.repo, mission.slug)
     before = sorted(path.name for path in mission_dir.iterdir())
 
     result = run_cli(mission.repo, "agent", "mission", "setup-plan", "--mission", mission.slug, "--json")

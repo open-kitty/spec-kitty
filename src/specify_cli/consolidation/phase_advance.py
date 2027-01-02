@@ -672,22 +672,23 @@ def _phase_mission_to_target(run: _MergeRunState) -> None:
         allow_already_applied=_allow_noop,
     )
     _handle_mission_merge_result(run, mission_result, mission_integrated_into_target=_mission_integrated_into_target)
-    _reanchor_primary_on_target_after_topic_landing(run)
+    _reanchor_primary_on_target_after_landing(run)
 
 
-def _reanchor_primary_on_target_after_topic_landing(run: _MergeRunState) -> None:
+def _reanchor_primary_on_target_after_landing(run: _MergeRunState) -> None:
     """FR-062 / G4: after the landing, a default Mission's PRIMARY anchor is the target checkout.
 
     Before the landing, ``run.target_feature_dir`` is the placement seam's PRIMARY answer: the
-    topic branch's holder (the coordination worktree). The landing carried the topic tip onto
+    topic branch's holder (the coordination worktree, or a one-branch Mission's own worktree,
+    #7909). The landing carried the topic tip onto
     the target, so the post-landing phases (``baseline_merge_commit`` stamp, ``mission_number``
     read-back, retrospective, the landed-state clears) read and write the target checkout's
-    copy -- never the topic branch's, which the coordination teardown deletes. Explicit and
-    legacy Missions are unchanged (their anchor already is the target).
+    copy -- never the topic branch's, which the teardown deletes. Every other Mission is
+    unchanged (its anchor already is the target, or the root checkout that holds its branch).
     """
-    from specify_cli.lanes.single_branch_landing import lands_topic_branch
+    from specify_cli.lanes.single_branch_landing import lands_from_own_worktree, lands_topic_branch
 
-    if not lands_topic_branch(run.main_repo, run.lanes_manifest):
+    if not lands_topic_branch(run.main_repo, run.lanes_manifest) and lands_from_own_worktree(run.main_repo, run.lanes_manifest) is None:
         return
     target_dir = _target_checkout_mission_dir(run.main_repo, run.target_feature_dir)
     if (target_dir / _META_FILENAME).is_file():

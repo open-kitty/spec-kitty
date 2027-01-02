@@ -627,8 +627,8 @@ def test_default_single_branch_mission_planning_wp_still_has_an_empty_diff(tmp_p
     The planning WP committed on the Mission topic branch, which is ahead of
     ``main``; the gate diffs the write checkout against the branch move-task
     resolved (that same topic branch), so the changed-file set is empty and the
-    record must say the committed diff was not inspected. The reason names the
-    repository root checkout, never "the target branch", which a default
+    record must say the committed diff was not inspected. The reason names a
+    shared checkout, never "the target branch", which a default
     Mission does not commit on before it lands.
     """
     ports = _build_default_single_branch_fixture(tmp_path)
@@ -641,7 +641,7 @@ def test_default_single_branch_mission_planning_wp_still_has_an_empty_diff(tmp_p
     assert gate["blocked"] is False
     assert gate["reason"].startswith("planning-lane WP — committed diff not inspected")
     assert "target branch" not in gate["reason"]
-    assert "repository root checkout" in gate["reason"]
+    assert "shared checkout" in gate["reason"]
     assert payload["transition_applied"] is True
 
 

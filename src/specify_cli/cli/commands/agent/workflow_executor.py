@@ -196,7 +196,7 @@ def enter_checkout_claim_lock(stack: ExitStack, main_repo_root: Path, mission_sl
     from specify_cli.status import write_checkout_claim_lock
 
     if is_single_branch_repo_root_lane(main_repo_root, mission_slug, workspace):
-        stack.enter_context(write_checkout_claim_lock(main_repo_root))
+        stack.enter_context(write_checkout_claim_lock(workspace.worktree_path))
 
 
 def warn_shared_workspace_writers(main_repo_root: Path, mission_slug: str, wp_id: str, workspace: ResolvedWorkspace, agent: str | None) -> list[str]:
@@ -1516,7 +1516,7 @@ def build_implement_prompt_lines(
     lines.append("📍 WORKING DIRECTORY:")
     lines.append(f"   cd {workspace_path}")
     if workspace.resolution_kind == MISSION_BRANCH_CHECKOUT_KIND:
-        lines.append(f"   # Planning-artifact work for this WP is committed on {workspace.planning_branch_label}, in this checkout")
+        lines.append(f"   # Work for this WP is committed on {workspace.planning_branch_label}, in this checkout")
         lines.append("   # `spec-kitty consolidate` lands it on the target branch")
     elif workspace.lane_id:
         lines.append("   # All implementation work happens in this workspace")
@@ -1613,7 +1613,7 @@ def implement_finalize_and_print(
     else:
         print("   Repository-root planning workspace")
     if workspace.resolution_kind == MISSION_BRANCH_CHECKOUT_KIND:
-        print(f"   Commit this WP's planning-artifact work on {workspace.planning_branch_label}, in this checkout")
+        print(f"   Commit this WP's work on {workspace.planning_branch_label}, in this checkout")
     if has_feedback:
         if review_feedback_ref:
             print(f"⚠️  Has review feedback - read reference: {review_feedback_ref}")

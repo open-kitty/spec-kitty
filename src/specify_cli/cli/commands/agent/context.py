@@ -23,8 +23,9 @@ from specify_cli.context.mission_resolver import (
     resolve_mission,
 )
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES
-from specify_cli.core.paths import locate_project_root
+from specify_cli.core.paths import get_main_repo_root, locate_project_root
 from mission_runtime import (
+    missing_mission_worktree,
     ACTION_NAMES,
     ActionName,
     ActionContextError,
@@ -104,6 +105,9 @@ def _find_feature_directory(
     except MissionSelectorAmbiguous as exc:
         raise ActionContextError(exc.error_code, str(exc)) from exc
     except StatusReadPathNotFound as exc:
+        missing = missing_mission_worktree(get_main_repo_root(repo_root), raw_handle)
+        if missing is not None:
+            raise ActionContextError(missing.error_code, str(missing)) from exc
         raise ActionContextError(
             "MISSION_CONTEXT_UNRESOLVED",
             f"Mission not found for handle {raw_handle!r}; checked the coordination worktree and the primary checkout. {exc}",

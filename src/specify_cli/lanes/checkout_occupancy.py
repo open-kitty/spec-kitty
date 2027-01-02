@@ -63,7 +63,7 @@ class SharedWorkspaceWriter:
 
 
 def is_single_branch_repo_root_lane(repo_root: Path, mission_slug: str, lane_or_workspace: object) -> bool:
-    """True when *lane_or_workspace* is the repository-root lane of a ``single_branch`` Mission (the shared write checkout).
+    """True when *lane_or_workspace* is the one lane of a ``single_branch`` Mission, worked in its shared write checkout.
 
     The one predicate behind the claim lock, the repo-root claim guard and the shared-workspace
     advisory. *lane_or_workspace* is an :class:`~specify_cli.lanes.models.ExecutionLane` or a
@@ -217,11 +217,10 @@ def in_progress_wps_in_write_checkout(
        whose work no operator discontinued (what it left uncommitted is still
        caught by ``WRITE_CHECKOUT_DIRTY``).
 
-    A single_branch mission's write checkout has no persisted alternate root
-    (``effective_root`` is a per-invocation resolver parameter, never written
-    to disk), so every such mission's checkout is *repo_root* -- compared
-    against *write_checkout* directly rather than re-resolving each mission's
-    workspace.
+    A Mission's write checkout is the one that holds its branch: the repository root checkout,
+    or its own worktree (#7909), also when the root carries a copy of its directory. A Mission
+    worked in another checkout never occupies *write_checkout*. An owned checkout's Mission is not
+    listed here; its claim route has its own refusals.
 
     A mission whose ``meta.json`` cannot be read (missing/corrupt) is
     skipped: it never rendered here before this scan existed either, and one
@@ -259,14 +258,10 @@ def _writers_in_write_checkout(
     """The occupancy scan of :func:`in_progress_wps_in_write_checkout`, generalised to any *writers*."""
     from specify_cli.context.mission_resolver import FsMissionResolver
     from specify_cli.core.git_ops import get_current_branch
+    from specify_cli.missions._read_path_resolver import default_mission_topic_dir
     from specify_cli.status import CoreReadCode, StatusReadRefused, TransitionError, is_discontinued, materialize_status, recorded_work_states, resolve_status_read
 
     write_checkout_resolved = write_checkout.resolve()
-    if write_checkout_resolved != repo_root.resolve():
-        # No single_branch mission's checkout can be anything other than
-        # repo_root without a persisted alternate root -- see the docstring.
-        return []
-
     # One branch read per scan (NFR-001): every candidate is compared to it.
     current_branch = get_current_branch(write_checkout_resolved)
     occupied: list[SharedWorkspaceWriter] = []
@@ -274,16 +269,20 @@ def _writers_in_write_checkout(
     # lookup would re-walk the tree for every mission (quadratic).
     for mission in FsMissionResolver(repo_root).all_missions():
         mission_slug = mission.mission_slug
+        # The listing prefers the root copy of a Mission whose branch a worktree holds.
+        feature_dir = default_mission_topic_dir(repo_root, mission.feature_dir) or mission.feature_dir
+        if feature_dir.parent.parent.resolve() != write_checkout_resolved:
+            continue
         try:
-            repo_root_wp_ids = _occupancy_candidate_wp_ids(mission.feature_dir, current_branch)
+            repo_root_wp_ids = _occupancy_candidate_wp_ids(feature_dir, current_branch)
             if not repo_root_wp_ids:
                 continue
             snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
             if repo_root_wp_ids.isdisjoint(snapshot.work_packages):
                 continue  # no move is recorded, so no agent has started here
-            writing = writers(recorded_work_states(mission.feature_dir))
+            writing = writers(recorded_work_states(feature_dir))
         except TransitionError as exc:
-            raise _unknown_occupant(mission.feature_dir, write_checkout, exc) from exc
+            raise _unknown_occupant(feature_dir, write_checkout, exc) from exc
         except StatusReadRefused as refusal:
             if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
                 continue
@@ -337,7 +336,7 @@ def shared_workspace_writers(
 ) -> list[SharedWorkspaceWriter]:
     """Other actors' WPs ``in_progress`` / ``in_review`` in *workspace* (advisory, #5099; never refuses).
 
-    A single_branch repo-root workspace is the shared write checkout, so the
+    A single_branch Mission's workspace is a shared write checkout, so the
     cross-Mission occupancy scan applies (generalised to both writer lanes). A lane
     worktree is shared by the other WPs of the same lane. The calling WP is
     excluded, and only a writer whose actor differs from *actor* is reported (an
@@ -348,7 +347,7 @@ def shared_workspace_writers(
     if is_repo_root_lane(workspace):
         if not is_single_branch_repo_root_lane(repo_root, mission_slug, workspace):
             return []
-        found = _writers_in_write_checkout(repo_root, repo_root, writers=_writing_or_reviewing, exclude=(mission_slug, wp_id))
+        found = _writers_in_write_checkout(repo_root, workspace.worktree_path, writers=_writing_or_reviewing, exclude=(mission_slug, wp_id))
     else:
         found = _lane_mates_writing(repo_root, mission_slug, wp_id, list(getattr(workspace, "lane_wp_ids", []) or []))
     return [writer for writer in found if writer.actor is None or writer.actor != actor]
