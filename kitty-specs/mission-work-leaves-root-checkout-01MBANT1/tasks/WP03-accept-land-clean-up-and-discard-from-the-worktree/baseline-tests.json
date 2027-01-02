@@ -1,0 +1,20 @@
+{
+  "wp_id": "WP03",
+  "captured_at": "2027-01-02T09:30:33Z",
+  "base_branch": "7a24f87146058d19e1c7cfdaecabd60b50a5d30f",
+  "base_commit": "7a24f87146058d19e1c7cfdaecabd60b50a5d30f",
+  "test_runner": "custom",
+  "total": 1,
+  "passed": 0,
+  "failed": 1,
+  "skipped": 0,
+  "failures": [
+    {
+      "test": "tests.status.test_authority_on_edges",
+      "error": "collection failure",
+      "file": "unknown:?"
+    }
+  ],
+  "source_identity": "DeclaredCommandScopeSource/junit_xml",
+  "test_timeout_seconds": 1200
+}

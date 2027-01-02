@@ -1,0 +1,6 @@
+schema_version: '1.0'
+id: implementation-ready
+title: The implementation is ready for review
+description: 'The work package''s subtasks are complete and implementation evidence is present. In foundation''s work-package lifecycle it guards the move to review, beside the pre-review checks, and every approving move, so that a work package that produced nothing cannot be approved; on the move to done it also holds against a forced move into approved (charter ADR-0054 decision 6; #531). A work package whose task authors an empty owned_files list (owned_files set to []) declares that it owes no implementation, as a decision, coordination or verification work package does, and needs no owned-file change to pass; its subtasks must still be complete. An absent or unreadable owned_files list is not that declaration (Operator ruling of 28 Dec 2026).'
+interface: guard/1
+implemented_by: builtin:implementation-ready

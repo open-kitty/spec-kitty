@@ -1,0 +1,53 @@
+{
+  "rows": {
+    "#7594": {
+      "evidence_ref": "<link or commit>",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#7909": {
+      "evidence_ref": "tests/integration/test_mission_worktree_*.py on 0f6b4fa0ea",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "agent mission create switches the root checkout to the Mission branch",
+      "verdict": "fixed",
+      "wp": "WP04"
+    },
+    "#7919": {
+      "evidence_ref": "tests/integration/test_mission_worktree_*.py on 5db22cec9d",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "finalize-tasks moves the root checkout when it settles with lanes",
+      "verdict": "fixed",
+      "wp": "WP01"
+    },
+    "#7974": {
+      "evidence_ref": "tests/integration/test_mission_worktree_*.py on 7b19882d0c",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "A second Mission cannot start in a shared checkout",
+      "verdict": "fixed",
+      "wp": "WP04"
+    }
+  },
+  "schema_version": 1
+}
