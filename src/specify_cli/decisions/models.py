@@ -11,7 +11,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from kernel.clock import datetime
 
@@ -19,6 +19,7 @@ from kernel.clock import datetime
 __all__ = [
     "OriginFlow",
     "DecisionStatus",
+    "ActorType",
     "DecisionError",
     "DecisionErrorCode",
     "IndexEntry",
@@ -53,6 +54,14 @@ class DecisionStatus(StrEnum):
     RESOLVED = "resolved"
     DEFERRED = "deferred"
     CANCELED = "canceled"
+
+
+class ActorType(StrEnum):
+    """What kind of actor opened a decision: the values the Events contract accepts for ``actor_type``."""
+
+    HUMAN = "human"
+    LLM = "llm"
+    SERVICE = "service"
 
 
 class DecisionErrorCode(StrEnum):
@@ -129,6 +138,7 @@ class IndexEntry(BaseModel):
     resolved_at: datetime | None = None
     resolved_by: str | None = None
     opened_by: str | None = None
+    opened_by_type: ActorType = ActorType.HUMAN
     mission_id: str
     mission_slug: str
 
@@ -138,6 +148,18 @@ class IndexEntry(BaseModel):
         if not self.step_id and not self.slot_key:
             raise ValueError("step_id or slot_key required")
         return self
+
+    @model_serializer(mode="wrap")
+    def _leave_out_a_human_opener_type(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Write ``opened_by_type`` only when it is not ``human``, which is what an entry without it means (#8870).
+
+        An index file without agent-opened decisions keeps its bytes, and a Core from before the
+        field (it refuses keys it does not know) can still read it.
+        """
+        data: dict[str, Any] = handler(self)
+        if data.get("opened_by_type") == ActorType.HUMAN:
+            del data["opened_by_type"]
+        return data
 
 
 class DecisionIndex(BaseModel):

@@ -30,6 +30,7 @@ from specify_cli.decisions import index_fold as _index_fold
 from specify_cli.decisions import lock as _lock
 from specify_cli.decisions import store as _store
 from specify_cli.decisions.models import (
+    ActorType,
     DecisionError,
     DecisionErrorCode,
     DecisionIndex,
@@ -418,6 +419,7 @@ def _open_locked(
     question: str,
     options: tuple[str, ...],
     actor: str,
+    actor_type: ActorType,
     mission_id: str,
     mission_slug: str,
     decision_id: str | None,
@@ -453,6 +455,7 @@ def _open_locked(
         options=options,
         created_at=now_utc(),
         opened_by=actor,
+        opened_by_type=actor_type,
         mission_id=mission_id,
         mission_slug=mission_slug,
     )
@@ -472,6 +475,7 @@ def _record_open_locked(
     question: str,
     options: tuple[str, ...],
     actor: str,
+    actor_type: ActorType,
     mission_id: str,
     decision_id: str | None,
     owned: OwnedCheckout | None,
@@ -501,6 +505,7 @@ def _record_open_locked(
         question=question,
         options=options,
         actor=actor,
+        actor_type=actor_type,
         mission_id=mission_id,
         mission_slug=mission_slug,
         decision_id=decision_id,
@@ -541,6 +546,7 @@ def open_decision(
     step_id: str | None = None,
     slot_key: str | None = None,
     actor: str,
+    actor_type: ActorType = ActorType.HUMAN,
     dry_run: bool = False,
     decision_id: str | None = None,
     on_minted: Callable[[str], None] | None = None,
@@ -558,6 +564,8 @@ def open_decision(
         step_id:      Interview step identifier (supply step_id OR slot_key).
         slot_key:     Slot key (used when step_id is not available).
         actor:        Identity of the opening actor.
+        actor_type:   Whether that actor is a person or an agent. Kept in the index entry, so
+                      a later re-send of the opening says the same (#8870).
         dry_run:      If True, validate and look up without writing.
         decision_id:  Pre-minted ULID to use as the decision_id.  If None, a
                       new ULID is minted inside this function.
@@ -627,6 +635,7 @@ def open_decision(
             question=question,
             options=options,
             actor=actor,
+            actor_type=actor_type,
             mission_id=mission_id,
             decision_id=decision_id,
             owned=owned,

@@ -38,9 +38,11 @@ from specify_cli.cli.commands._owned_checkout import (
     stale_copy_payload,
 )
 
-from specify_cli.core.local_operator import local_actor
+from specify_cli.core.config import AI_CHOICES
+from specify_cli.core.local_operator import local_actor, local_operator, recognised_agent
 from specify_cli.decisions import DecisionIndexReadError
 from specify_cli.decisions.models import (
+    ActorType,
     DecisionErrorCode,
     DecisionOpenResponse,
     DecisionStatus,
@@ -334,6 +336,18 @@ def _handle_index_read_error(exc: DecisionIndexReadError) -> None:
 _OPENABLE_FLOWS: tuple[OriginFlow, ...] = (OriginFlow.SPECIFY, OriginFlow.PLAN)
 
 
+def _opener(stated: str | None) -> tuple[str, ActorType]:
+    """Who opens the decision, and whether that is a person or an agent (#8870).
+
+    *stated* (``--actor``) is an agent when its tool part (``tool[:model[:profile[:role]]]``) is one
+    Core supports. Without it, the opener is the agent this command runs in, else the operator.
+    """
+    if stated:
+        return stated, ActorType.LLM if stated.split(":", 1)[0].strip() in AI_CHOICES else ActorType.HUMAN
+    agent = recognised_agent()
+    return (agent, ActorType.LLM) if agent else (local_operator(), ActorType.HUMAN)
+
+
 @decision_app.command("open")
 def cmd_open(  # noqa: PLR0913
     mission: str = typer.Option(..., "--mission", help="Mission handle (slug, mission_id, or mid8)"),
@@ -393,6 +407,7 @@ def cmd_open(  # noqa: PLR0913
         _handle_action_context_error(exc)
         return  # unreachable — _handle_action_context_error raises
 
+    opener, opener_type = _opener(actor)
     try:
         resp = open_decision(
             repo_root,
@@ -403,7 +418,8 @@ def cmd_open(  # noqa: PLR0913
             options=parsed_options,
             step_id=step_id,
             slot_key=slot_key,
-            actor=actor or local_actor(),
+            actor=opener,
+            actor_type=opener_type,
             dry_run=dry_run,
             owned=owned,
         )

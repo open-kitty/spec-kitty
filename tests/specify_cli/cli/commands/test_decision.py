@@ -1340,3 +1340,51 @@ def test_who_opened_a_decision_is_the_configured_operator_unless_named(tmp_path:
 
     assert opened_by("step-1") == "Ann Example"
     assert opened_by("step-2", "--actor", "codex") == "codex"
+
+
+@pytest.mark.parametrize(
+    ("harness", "actor", "recorded"),
+    [
+        (None, None, ("Ann Example", "human")),
+        ("CLAUDE_CODE_ENTRYPOINT", None, ("claude", "llm")),
+        ("CODEX_CLI", None, ("codex", "llm")),
+        (None, "claude", ("claude", "llm")),
+        (None, "claude:opus:planner:specifier", ("claude:opus:planner:specifier", "llm")),
+        ("CLAUDE_CODE_ENTRYPOINT", "Ann Example", ("Ann Example", "human")),
+    ],
+)
+def test_the_opening_says_whether_a_person_or_an_agent_opened_the_decision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _events: StubbedEvents, harness: str | None, actor: str | None, recorded: tuple[str, str]
+) -> None:
+    """#8870: the permanent row called every opener ``human``, an agent included."""
+    for name in ("CLAUDE_CODE_ENTRYPOINT", "CODEX_CLI"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SPEC_KITTY_OPERATOR", "Ann Example")
+    if harness is not None:
+        monkeypatch.setenv(harness, "1")
+    _setup_mission(tmp_path)
+
+    args = ["decision", "open", "--mission", MISSION_SLUG, "--flow", "specify", "--input-key", "db", "--question", "Q?", "--step-id", "s1"]
+    result = _invoke([*args, *(("--actor", actor) if actor else ())], cwd=tmp_path)
+
+    assert result.exit_code == 0, result.output
+    (sent,) = _events.write.writes("mission-rows")
+    payload = sent.body["rows"][0]["payload"]
+    assert (payload["actor_id"], payload["actor_type"]) == recorded
+
+
+def test_closing_an_agent_opened_decision_as_a_person_resends_the_same_opening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _events: StubbedEvents) -> None:
+    """#8870: the opening is re-sent under its first key, so it must not change with who runs the next command."""
+    monkeypatch.delenv("CODEX_CLI", raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+    _setup_mission(tmp_path)
+    args = ["decision", "open", "--mission", MISSION_SLUG, "--flow", "specify", "--input-key", "db", "--question", "Q?", "--step-id", "s1"]
+    decision_id = _parse_open_output(_invoke(args, cwd=tmp_path).stdout)["decision_id"]  # type: ignore[attr-defined]
+
+    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT")
+    result = _invoke(_terminal_args("resolve", decision_id), cwd=tmp_path)
+
+    assert result.exit_code == 0, result.output
+    first, resent, _close = _events.write.writes("mission-rows")
+    assert first.body["rows"][0]["payload"]["actor_type"] == "llm"
+    assert (resent.headers["Idempotency-Key"], resent.body) == (first.headers["Idempotency-Key"], first.body)
